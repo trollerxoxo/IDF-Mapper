@@ -1,0 +1,37 @@
+!- Minimal 2-story building with an unnamed multi-story shaft (geometry-only inclusion).
+!- EP 25.1 BuildingSurface:Detailed field order (includes Space Name).
+
+Version, 25.1;
+
+Zone, ZoneA, 0, 0, 0, 0, 1, 1, 3.0, 1;
+Zone, ZoneB, 0, 0, 0, 0, 1, 1, 3.0, 1;
+Zone, VerticalCore, 0, 0, 0, 0, 1, 1, 6.0, 1;
+
+BuildingSurface:Detailed,
+  A_Floor, Floor, ExtSlab, ZoneA, , Ground, , NoSun, NoWind, 0.0, 4,
+  0, 0, 0,
+  10, 0, 0,
+  10, 8, 0,
+  0, 8, 0;
+
+BuildingSurface:Detailed,
+  B_Floor, Floor, ExtSlab, ZoneB, , Ground, , NoSun, NoWind, 0.0, 4,
+  0, 0, 3,
+  10, 0, 3,
+  10, 8, 3,
+  0, 8, 3;
+
+!- Shaft has NO floor-index in its name; walls span both stories; floor at bottom only.
+BuildingSurface:Detailed,
+  Core_Floor, Floor, ExtSlab, VerticalCore, , Ground, , NoSun, NoWind, 0.0, 4,
+  11, 3, 0,
+  13, 3, 0,
+  13, 5, 0,
+  11, 5, 0;
+
+BuildingSurface:Detailed,
+  Core_Wall, Wall, ExtWall, VerticalCore, , Outdoors, , SunExposed, WindExposed, 0.0, 4,
+  11, 3, 0,
+  13, 3, 0,
+  13, 3, 6,
+  11, 3, 6;
