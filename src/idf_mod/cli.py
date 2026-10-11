@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from idf_mod.extraction import doe_plenum_exclude
+from idf_mod.mappers.material import MaterialMapper
 from idf_mod.service import MappingService
 
 
@@ -70,11 +71,39 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Print per-story sx, sy JSON to stdout",
     )
+
+    mats = sub.add_parser(
+        "map-materials",
+        help="Replace materials/constructions only (keep geometry as-is)",
+    )
+    mats.add_argument(
+        "geometry",
+        type=Path,
+        help="IDF whose geometry is kept (surfaces, zones, vertices)",
+    )
+    mats.add_argument(
+        "materials",
+        type=Path,
+        help="IDF whose Material*/Construction* library is copied",
+    )
+    mats.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        required=True,
+        help="Output IDF path",
+    )
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+
+    if args.cmd == "map-materials":
+        out = MaterialMapper().apply(args.geometry, args.materials, args.output)
+        print(f"Wrote {out}", file=sys.stderr)
+        return 0
+
     exclude = doe_plenum_exclude if getattr(args, "exclude_plenums", False) else None
     # Map pipeline strips plenums by default; extract-only still uses exclude flag.
     svc = MappingService.with_exclude(exclude_zone=exclude)

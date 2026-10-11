@@ -34,6 +34,9 @@ uv run idf-mod map path/to/source.idf path/to/template.idf -o out.idf --print-pl
 
 # Optional skips
 uv run idf-mod map source.idf template.idf -o out.idf --skip-wwr --skip-wall-height --skip-material
+
+# Materials only: keep geometry from A, constructions from B
+uv run idf-mod map-materials geometry_a.idf materials_b.idf -o out.idf
 ```
 
 ## Library

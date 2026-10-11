@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from idf_mod.cli import main
 from idf_mod.idf_parse import building_surfaces, fenestration_surfaces, load_idf
 from idf_mod.mappers.material import MaterialMapper
 from idf_mod.service import MappingService
@@ -107,3 +108,18 @@ def test_ev3_to_6a_materials(tmp_path: Path):
     im = list(idf.idfobjects.get("INTERNALMASS", []))
     assert im
     assert all(str(o.Construction_Name) == "defaultConstruction" for o in im)
+
+
+def test_cli_map_materials(tmp_path: Path):
+    geom = tmp_path / "geom.idf"
+    mats = tmp_path / "mats.idf"
+    out = tmp_path / "out.idf"
+    geom.write_text(_TMPL, encoding="utf-8")
+    mats.write_text(_SRC, encoding="utf-8")
+    assert main(["map-materials", str(geom), str(mats), "-o", str(out)]) == 0
+    idf = load_idf(out)
+    assert "SrcExtWall" in {str(o.Name) for o in idf.idfobjects.get("CONSTRUCTION", [])}
+    wall = building_surfaces(idf)[0]
+    assert str(wall.Construction_Name) == "SrcExtWall"
+    # Geometry host verts unchanged (template was 4 m wide on X).
+    assert float(wall.Vertex_2_Xcoordinate) == 4.0

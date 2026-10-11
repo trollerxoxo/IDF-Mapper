@@ -114,6 +114,7 @@ class FootprintMapper:
             else:
                 map_x = lambda lx: map_fixed_perimeter_axis(lx, tw, sw, p)
                 map_y = lambda ly: map_fixed_perimeter_axis(ly, td, sd, p)
+            # (x-ox) is template-local 0..tw (AABB min at origin); map then re-add ox.
             new_verts = [
                 (ox + map_x(x - ox), oy + map_y(y - oy), z) for x, y, z in verts
             ]

@@ -8,7 +8,11 @@ DOE_PERIMETER_DEPTH_M = 3.9624
 
 
 def map_fixed_perimeter_axis(local: float, wt: float, ws: float, p: float) -> float:
-    """Map template-axis coordinate (0..wt) to source (0..ws); fixed p-wide edge bands."""
+    """Map AABB-local template coord (0..wt) to source-local (0..ws); fixed p edge bands.
+
+    Callers must pass ``world - aabb_min`` (not absolute world X/Y). The footprint
+    mapper then adds ``aabb_min`` back: ``ox + map(x - ox)``.
+    """
     if wt <= 2 * p or ws <= 2 * p:
         return local * ws / wt if wt else local
     if local <= p:
