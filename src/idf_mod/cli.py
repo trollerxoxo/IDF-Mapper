@@ -16,7 +16,8 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="idf-mod",
         description=(
             "Map a detailed source IDF onto a DOE template: strip plenums, "
-            "per-floor AABB footprint, per-story wall heights, building-wide WWR."
+            "per-floor AABB footprint, per-story wall heights, building-wide WWR, "
+            "source material/construction library."
         ),
     )
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -58,6 +59,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--skip-wwr",
         action="store_true",
         help="Skip building-wide WWR window scaling",
+    )
+    mp.add_argument(
+        "--skip-material",
+        action="store_true",
+        help="Skip source material/construction library replace",
     )
     mp.add_argument(
         "--print-plan",
@@ -102,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
             skip_plenum=args.skip_plenum,
             skip_wall_height=args.skip_wall_height,
             skip_wwr=args.skip_wwr,
+            skip_material=args.skip_material,
         )
         if args.print_plan:
             plan = [

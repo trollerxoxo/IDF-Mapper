@@ -1,4 +1,4 @@
-"""FastAPI-ready facade for IDF footprint / height / WWR mapping."""
+"""FastAPI-ready facade for IDF footprint / height / WWR / material mapping."""
 
 from __future__ import annotations
 
@@ -27,10 +27,10 @@ class MappingResult:
 
 class MappingService:
     """
-    Orchestrates plenum strip → extract → scale plan → footprint → wall height → WWR.
+    Orchestrates plenum strip → extract → scale → wall height → WWR → materials.
 
     Designed so a FastAPI route can call `map_footprint` without CLI concerns.
-    Material/HVAC mappers are exposed but raise NotImplementedError.
+    HVAC mapper is exposed but raises NotImplementedError.
     """
 
     def __init__(
@@ -83,6 +83,7 @@ class MappingService:
         skip_plenum: bool | None = None,
         skip_wall_height: bool = False,
         skip_wwr: bool = False,
+        skip_material: bool = False,
     ) -> MappingResult:
         source_path = Path(source_path)
         template_path = Path(template_path)
@@ -109,6 +110,9 @@ class MappingService:
 
         if not skip_wwr:
             self.wwr.apply_idf(tmpl, src)
+
+        if not skip_material:
+            self.materials.apply_idf(tmpl, src)
 
         write_idf(tmpl, output_path)
         return MappingResult(

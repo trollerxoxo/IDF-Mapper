@@ -74,11 +74,10 @@ class WallHeightMapper:
         source_layout: BuildingLayout,
         template_layout: BuildingLayout,
     ) -> None:
+        # ponytail: skip when story counts differ; auto floor-count / height
+        # matching across unequal plates is future work.
         if len(source_layout) != len(template_layout):
-            raise ValueError(
-                f"Story count mismatch for wall heights: source={len(source_layout)} "
-                f"template={len(template_layout)}"
-            )
+            return
         n = len(source_layout)
         if n == 0:
             return

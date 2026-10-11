@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from idf_mod.extraction import ExtractConfig, LayoutExtractor, doe_plenum_exclude
+from idf_mod.geom import DOE_PERIMETER_DEPTH_M, story_band_index
 from idf_mod.idf_parse import (
     VENDORED_IDD,
     building_surfaces,
@@ -19,7 +20,6 @@ from idf_mod.idf_parse import (
     zones,
 )
 from idf_mod.mappers.hvac import HvacMapper
-from idf_mod.mappers.material import MaterialMapper
 from idf_mod.mappers.plenum import PlenumRemover
 from idf_mod.mappers.wall_height import WallHeightMapper, story_heights_from_source
 from idf_mod.mappers.wwr import WwrMapper, compute_wwr
@@ -110,7 +110,12 @@ def test_per_floor_aabb_scale_and_mapper_roundtrip(tmp_path: Path):
 
     out = tmp_path / "scaled.idf"
     result = svc.map_footprint(
-        SHAFT, TEMPLATE2, out, skip_wall_height=True, skip_wwr=True
+        SHAFT,
+        TEMPLATE2,
+        out,
+        skip_wall_height=True,
+        skip_wwr=True,
+        skip_material=True,  # synthetics have no Construction library
     )
     assert out.is_file()
     scaled = LayoutExtractor().extract(result.output_path)
@@ -120,19 +125,20 @@ def test_per_floor_aabb_scale_and_mapper_roundtrip(tmp_path: Path):
     assert scaled.story(2).depth == pytest.approx(8.0)
 
 
-def test_story_count_mismatch_raises():
+def test_story_count_mismatch_clamps():
+    """Unequal story counts clamp to last source story (materials still runnable)."""
     source = LayoutExtractor().extract(SHAFT)
     short = LayoutExtractor(ExtractConfig(exclude_zone=doe_plenum_exclude)).extract(
         DOE6A
     )
     assert len(source) != len(short)
-    with pytest.raises(ValueError, match="Story count mismatch"):
-        PerFloorAabbScaleStrategy().plan(source, short)
+    plan = PerFloorAabbScaleStrategy().plan(source, short)
+    assert len(plan.scales) == len(short)
+    # Extra template stories reuse the last source story's AABB.
+    assert plan.scales[-1].source is source.stories[-1]
 
 
-def test_material_hvac_stubs():
-    with pytest.raises(NotImplementedError):
-        MaterialMapper().apply(DOE6A, EV3)
+def test_hvac_stub():
     with pytest.raises(NotImplementedError):
         HvacMapper().apply(DOE6A, EV3)
 
@@ -310,6 +316,40 @@ def test_story_band_index_keeps_ceilings_on_occupied_story():
     assert story_band_index(4.2062, bands) == 1
     assert story_band_index(7.2542, bands) == 1  # second ceiling
     assert story_band_index(16.8248, bands) == 3  # roof above top floor
+
+
+def test_fixed_perimeter_depth_after_6a_map(tmp_path: Path):
+    """Core/perimeter interface stays 3.9624 m inset; story AABB matches source."""
+    out = tmp_path / "mapped.idf"
+    svc = MappingService()
+    result = svc.map_footprint(EV3, DOE6A, out, skip_wall_height=True, skip_wwr=True)
+    idf = load_idf(out)
+    layout = LayoutExtractor().extract(out)
+    p = DOE_PERIMETER_DEPTH_M
+    tol = 0.02
+    for i, src in enumerate(result.source_layout.stories):
+        story = layout.stories[i]
+        xs: list[float] = []
+        ys: list[float] = []
+        for obj in building_surfaces(idf):
+            verts = surface_vertices(obj)
+            if not verts:
+                continue
+            bands = [s.z_level for s in layout.stories]
+            if story_band_index(min(v[2] for v in verts), bands) != i:
+                continue
+            for x, y, _z in verts:
+                xs.append(x)
+                ys.append(y)
+        assert xs and ys
+        xmin, xmax = min(xs), max(xs)
+        ymin, ymax = min(ys), max(ys)
+        assert xmax - xmin == pytest.approx(src.width, rel=0.02)
+        assert ymax - ymin == pytest.approx(src.depth, rel=0.02)
+        assert any(abs(x - (xmin + p)) <= tol for x in xs), f"story {i+1} x inset"
+        assert any(abs(x - (xmax - p)) <= tol for x in xs), f"story {i+1} x outer inset"
+        assert any(abs(y - (ymin + p)) <= tol for y in ys), f"story {i+1} y inset"
+        assert any(abs(y - (ymax - p)) <= tol for y in ys), f"story {i+1} y outer inset"
 
 
 def test_full_pipeline_real_fixtures(tmp_path: Path):

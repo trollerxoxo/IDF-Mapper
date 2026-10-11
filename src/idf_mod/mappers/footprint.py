@@ -9,7 +9,7 @@ from pathlib import Path
 from eppy.modeleditor import IDF
 
 from idf_mod.extraction import LayoutExtractor
-from idf_mod.geom import story_band_index
+from idf_mod.geom import DOE_PERIMETER_DEPTH_M, map_fixed_perimeter_axis, story_band_index
 from idf_mod.idf_parse import (
     building_surfaces,
     fenestration_surfaces,
@@ -100,9 +100,22 @@ class FootprintMapper:
             if sc is None:
                 continue
             ox, oy = origin[story_index]
+            p = DOE_PERIMETER_DEPTH_M
+            tw, td = sc.template.width, sc.template.depth
+            sw, sd = sc.source.width, sc.source.depth
+            if tw <= 2 * p or td <= 2 * p:
+                map_x = lambda lx: lx * sc.sx
+                map_y = lambda ly: ly * sc.sy
+            elif sw <= 2 * p or sd <= 2 * p:
+                raise ValueError(
+                    f"story {story_index}: source plate {sw:.4f}x{sd:.4f} m "
+                    f"cannot fit DOE perimeter depth {p} m on both sides"
+                )
+            else:
+                map_x = lambda lx: map_fixed_perimeter_axis(lx, tw, sw, p)
+                map_y = lambda ly: map_fixed_perimeter_axis(ly, td, sd, p)
             new_verts = [
-                (ox + (x - ox) * sc.sx, oy + (y - oy) * sc.sy, z)
-                for x, y, z in verts
+                (ox + map_x(x - ox), oy + map_y(y - oy), z) for x, y, z in verts
             ]
             if new_verts != list(verts):
                 set_surface_vertices(obj, new_verts)

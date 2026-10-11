@@ -4,6 +4,20 @@ from __future__ import annotations
 
 import math
 
+DOE_PERIMETER_DEPTH_M = 3.9624
+
+
+def map_fixed_perimeter_axis(local: float, wt: float, ws: float, p: float) -> float:
+    """Map template-axis coordinate (0..wt) to source (0..ws); fixed p-wide edge bands."""
+    if wt <= 2 * p or ws <= 2 * p:
+        return local * ws / wt if wt else local
+    if local <= p:
+        return local
+    if local >= wt - p:
+        return ws - (wt - local)
+    core_t = wt - 2 * p
+    return p + (local - p) * (ws - 2 * p) / core_t
+
 
 def story_band_index(z: float, bands: list[float]) -> int:
     """0-based story whose floor band is at or below z (last band if above all).
@@ -165,3 +179,16 @@ def clamp_polygon_to_wall(
         (min(max(a, wumin), wumax), min(max(b, wvmin), wvmax)) for a, b in win_uv
     ]
     return from_uv(clamped, origin, u, v)
+
+
+if __name__ == "__main__":
+    p = DOE_PERIMETER_DEPTH_M
+    wt, ws = 65.532, 80.0
+    assert map_fixed_perimeter_axis(0.0, wt, ws, p) == 0.0
+    assert map_fixed_perimeter_axis(p, wt, ws, p) == p
+    assert map_fixed_perimeter_axis(wt - p, wt, ws, p) == ws - p
+    assert map_fixed_perimeter_axis(wt, wt, ws, p) == ws
+    mid = (p + wt - p) / 2
+    mapped_mid = map_fixed_perimeter_axis(mid, wt, ws, p)
+    assert p < mapped_mid < ws - p
+    assert map_fixed_perimeter_axis(2.0, 5.0, 13.0, p) == 2.0 * 13.0 / 5.0

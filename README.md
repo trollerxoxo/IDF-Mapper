@@ -2,17 +2,19 @@
 
 UV Python package that maps a detailed source IDF onto a DOE template floor plate:
 strip plenums, scale per-floor XY footprints (AABB), match per-story wall heights,
-then match building-wide window-to-wall ratio (WWR).
+match building-wide window-to-wall ratio (WWR), then replace the material/construction
+library from the source.
 
 ## Features (v2)
 
 - **PlenumRemover** — drop DOE plenum zones/surfaces; retarget occupied OBC refs; keep roof
 - **Generic floor detection** — story bands from Floor-surface Z clustering (no `Floor_n` names)
 - **Vertical shafts** — stairs/elevators included on every story they span (geometry, not names)
-- **Per-floor AABB scale** — `sx = source.width / template.width`, `sy = source.depth / template.depth`
+- **Per-floor AABB scale** — outer plate matches source W×D; DOE perimeter band depth stays **3.9624 m** (piecewise XY map; uniform fallback on tiny synthetic plates)
 - **WallHeightMapper** — per-story floor-to-floor heights from the source (decision 1A)
 - **WwrMapper** — one building-wide WWR; scale template windows about center (decision 2A)
-- **Stubs** — `MaterialMapper` / `HvacMapper` raise `NotImplementedError`
+- **MaterialMapper** — wipe template `Material*` / `WindowMaterial*` / `Construction*`, copy from source, retarget surfaces by `(Surface_Type, OBC)` (fenestration by `Surface_Type`); `InternalMass` → source `defaultConstruction` or removed
+- **Stub** — `HvacMapper` raises `NotImplementedError`
 - **FastAPI-ready** — call `MappingService.map_footprint(...)` from a route later
 
 ## Install
@@ -27,11 +29,11 @@ uv sync --extra dev
 # Per-story metrics (JSON)
 uv run idf-mod extract path/to/source.idf
 
-# Full map: plenums → footprint → wall height → WWR
+# Full map: plenums → footprint → wall height → WWR → materials
 uv run idf-mod map path/to/source.idf path/to/template.idf -o out.idf --print-plan
 
 # Optional skips
-uv run idf-mod map source.idf template.idf -o out.idf --skip-wwr --skip-wall-height
+uv run idf-mod map source.idf template.idf -o out.idf --skip-wwr --skip-wall-height --skip-material
 ```
 
 ## Library
@@ -75,7 +77,7 @@ src/idf_mod/
   geom.py                Polygon area / UV clamp helpers
   extraction.py          LayoutExtractor (Z-band + shafts)
   strategies/            RatioStrategy + PerFloorAabbScaleStrategy
-  mappers/               Plenum, Footprint, WallHeight, WWR + Material/Hvac stubs
+  mappers/               Plenum, Footprint, WallHeight, WWR, Material + Hvac stub
   service.py             MappingService facade
   cli.py                 Thin CLI
 ```
