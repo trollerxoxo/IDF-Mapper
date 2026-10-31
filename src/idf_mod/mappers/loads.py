@@ -44,7 +44,10 @@ class _DensityAgg:
 
 
 def _objs(idf: IDF, key: str) -> list:
-    return list(idf.idfobjects.get(key.upper(), []) or idf.idfobjects.get(key, []))
+    objs = idf.idfobjects.get(key.upper())
+    if objs is None:
+        objs = idf.idfobjects.get(key)
+    return list(objs or [])
 
 
 def _f(obj, name: str, default=None):
@@ -194,6 +197,7 @@ def _aggregate(source_idf: IDF) -> _DensityAgg:
     equip_d: dict[str, float] = {n: 0.0 for n in all_zones}
 
     has_people = has_lights = has_equip = False
+    people_matched = lights_matched = equip_matched = 0
     people_rep = lights_rep = equip_rep = None
 
     for obj in _objs(source_idf, "PEOPLE"):
@@ -206,6 +210,7 @@ def _aggregate(source_idf: IDF) -> _DensityAgg:
         target = str(_f(obj, _ZONE_FIELD) or "")
         for zn in _expand_targets(target, zone_lists, all_zones):
             people_d[zn] = people_d.get(zn, 0.0) + dens
+            people_matched += 1
 
     for obj in _objs(source_idf, "LIGHTS"):
         dens = _watts_area(obj)
@@ -217,6 +222,7 @@ def _aggregate(source_idf: IDF) -> _DensityAgg:
         target = str(_f(obj, _ZONE_FIELD) or "")
         for zn in _expand_targets(target, zone_lists, all_zones):
             lights_d[zn] = lights_d.get(zn, 0.0) + dens
+            lights_matched += 1
 
     skipped_level = 0
     for obj in _objs(source_idf, "ELECTRICEQUIPMENT"):
@@ -233,6 +239,7 @@ def _aggregate(source_idf: IDF) -> _DensityAgg:
         target = str(_f(obj, _ZONE_FIELD) or "")
         for zn in _expand_targets(target, zone_lists, all_zones):
             equip_d[zn] = equip_d.get(zn, 0.0) + dens
+            equip_matched += 1
 
     if skipped_level:
         log.info(
@@ -242,6 +249,20 @@ def _aggregate(source_idf: IDF) -> _DensityAgg:
 
     if not all_zones:
         raise ValueError("Source IDF has no Zone objects for load averaging")
+
+    # Load objects present but no Zone/ZoneList targets resolved → would emit 0.
+    unmatched: list[str] = []
+    if has_people and people_matched == 0:
+        unmatched.append("People")
+    if has_lights and lights_matched == 0:
+        unmatched.append("Lights")
+    if has_equip and equip_matched == 0:
+        unmatched.append("ElectricEquipment")
+    if unmatched:
+        raise ValueError(
+            "Source load objects did not match any Zone/ZoneList names for: "
+            + ", ".join(unmatched)
+        )
 
     total_area = sum(areas[n] for n in all_zones)
     if total_area <= 0:
@@ -281,13 +302,22 @@ def _aggregate(source_idf: IDF) -> _DensityAgg:
     )
 
 
+def _is_plenum_zone_name(name: str) -> bool:
+    return "plenum" in name.lower()
+
+
 def _ensure_zone_list(idf: IDF) -> str:
     # Drop existing MappedLoads if present.
     for zl in list(_objs(idf, "ZONELIST")):
         if str(zl.Name) == _ZONE_LIST_NAME:
             idf.removeidfobject(zl)
 
-    names = sorted(str(z.Name) for z in zones(idf))
+    # Occupied zones only — Lights/Equipment on return plenums confuse EnergyPlus.
+    names = sorted(
+        str(z.Name)
+        for z in zones(idf)
+        if z.Name and not _is_plenum_zone_name(str(z.Name))
+    )
     if not names:
         raise ValueError("Template has no Zone objects for MappedLoads ZoneList")
 

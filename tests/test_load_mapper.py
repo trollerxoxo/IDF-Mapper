@@ -9,6 +9,7 @@ import pytest
 from idf_mod.cli import main
 from idf_mod.idf_parse import building_surfaces, load_idf
 from idf_mod.mappers.loads import LoadMapper
+from idf_mod.service import MappingService
 
 FIXTURES = Path(__file__).parent / "fixtures"
 EV3 = FIXTURES / "ev3.idf"
@@ -157,3 +158,46 @@ def test_ev3_to_6a_loads(tmp_path: Path):
         assert not target.startswith("Floor_")
         assert "Stair_" not in target
         assert target == "MappedLoads"
+
+    # Plenum zones must not be in MappedLoads (EnergyPlus return-plenum issue).
+    zl = next(o for o in idf.idfobjects.get("ZONELIST", []) if str(o.Name) == "MappedLoads")
+    members = [
+        str(getattr(zl, fn))
+        for fn in zl.fieldnames
+        if fn and str(fn).startswith("Zone_") and getattr(zl, fn, None) not in (None, "")
+    ]
+    assert members
+    assert all("plenum" not in m.lower() for m in members)
+    assert float(p.People_per_Floor_Area) > 0
+    assert float(lit.Watts_per_Floor_Area) > 0
+    assert float(eq.Watts_per_Floor_Area) > 0
+
+
+def test_full_map_load_densities_nonzero(tmp_path: Path):
+    """Regression: full map pipeline must not emit zero people/lights/plug densities."""
+    out = tmp_path / "mapped.idf"
+    MappingService().map_footprint(
+        EV3, DOE6A, out, skip_wall_height=True, skip_wwr=True
+    )
+    idf = load_idf(out)
+    people = list(idf.idfobjects.get("PEOPLE", []))
+    lights = list(idf.idfobjects.get("LIGHTS", []))
+    equip = [
+        o
+        for o in idf.idfobjects.get("ELECTRICEQUIPMENT", [])
+        if str(o.Design_Level_Calculation_Method or "").lower() == "watts/area"
+    ]
+    assert len(people) == 1 and len(lights) == 1 and len(equip) == 1
+    assert float(people[0].People_per_Floor_Area) > 0
+    assert float(lights[0].Watts_per_Floor_Area) > 0
+    assert float(equip[0].Watts_per_Floor_Area) > 0
+    # Same densities as standalone LoadMapper (reload must not change math).
+    solo = tmp_path / "solo.idf"
+    LoadMapper().apply(DOE6A, EV3, solo)
+    s = load_idf(solo)
+    assert float(people[0].People_per_Floor_Area) == pytest.approx(
+        float(s.idfobjects["PEOPLE"][0].People_per_Floor_Area)
+    )
+    assert float(lights[0].Watts_per_Floor_Area) == pytest.approx(
+        float(s.idfobjects["LIGHTS"][0].Watts_per_Floor_Area)
+    )
