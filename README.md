@@ -1,9 +1,8 @@
 # IDF Mapper
 
-UV Python package that maps a detailed source IDF onto a DOE template floor plate:
-strip plenums, scale per-floor XY footprints (AABB), match per-story wall heights,
-match building-wide window-to-wall ratio (WWR), replace the material/construction
-library from the source, then map people/lights/plug densities (keeping DOE schedules).
+UV Python package that maps a detailed source IDF onto a DOE template floor plate
+in three steps: geometry + materials, then area-weighted loads + HVAC, then
+detailed source schedules.
 
 ## Features (v2)
 
@@ -15,7 +14,7 @@ library from the source, then map people/lights/plug densities (keeping DOE sche
 - **WwrMapper** — one building-wide WWR; scale template windows about center (decision 2A)
 - **MaterialMapper** — wipe template `Material*` / `WindowMaterial*` / `Construction*`, copy from source, retarget surfaces by `(Surface_Type, OBC)` (fenestration by `Surface_Type`); `InternalMass` → source `defaultConstruction` or removed
 - **LoadMapper** — wipe template People/Lights/ElectricEquipment; area-weight source densities over every zone (shafts included at 0 when missing); keep DOE schedule names; emit whole-building loads on `MappedLoads` ZoneList
-- **Stub** — `HvacMapper` raises `NotImplementedError`
+- **Stubs** — `HvacMapper` and detailed schedule mapping raise `NotImplementedError` (`map-step2` / `map-step3`)
 - **FastAPI-ready** — call `MappingService.map_footprint(...)` from a route later
 
 ## Install
@@ -30,11 +29,17 @@ uv sync --extra dev
 # Per-story metrics (JSON)
 uv run idf-mod extract path/to/source.idf
 
-# Full map: plenums → footprint → wall height → WWR → materials → loads
-uv run idf-mod map path/to/source.idf path/to/template.idf -o out.idf --print-plan
+# Step 1: plenums → footprint → wall height → WWR → materials
+uv run idf-mod map-step1 path/to/source.idf path/to/template.idf -o out.idf --print-plan
 
-# Optional skips
-uv run idf-mod map source.idf template.idf -o out.idf --skip-wwr --skip-wall-height --skip-material --skip-loads
+# Step 2: step 1 + loads + HVAC (raises until HVAC mapper exists)
+uv run idf-mod map-step2 source.idf template.idf -o out.idf
+
+# Step 3: step 2 + detailed schedules (raises until HVAC + schedules exist)
+uv run idf-mod map-step3 source.idf template.idf -o out.idf
+
+# Optional geometry skips (any step)
+uv run idf-mod map-step1 source.idf template.idf -o out.idf --skip-wwr --skip-wall-height --skip-material
 
 # Materials only: keep geometry from A, constructions from B
 uv run idf-mod map-materials geometry_a.idf materials_b.idf -o out.idf
@@ -64,8 +69,8 @@ Fixtures under `tests/fixtures/` (EnergyPlus **25.1** for real models):
 
 | File | Role |
 |------|------|
-| `ev3.idf` | Real detailed **source** model |
-| `6A.idf` | Real DOE **6A** template |
+| `ev3.idf` | Real detailed **source** model (`ev3_step3_complete_modified`) |
+| `6A.idf` | Real DOE **Institutional 6A** / College-University template |
 | `synthetic_*.idf` | Unit fixtures (shaft, plenum, WWR) |
 
 Library code does not hardcode `ev3`, `6A`, or zone-name lists — fixtures are

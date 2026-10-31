@@ -79,7 +79,10 @@ def test_ev3_to_6a_materials(tmp_path: Path):
     idf = load_idf(out)
     constructions = {str(o.Name) for o in idf.idfobjects.get("CONSTRUCTION", [])}
     assert "Typical Insulated Exterior Mass Wall R-2.44" not in constructions
-    assert any("Exterior Wall (Mass)" in n and not n.endswith("_FLIPPED") for n in constructions)
+    ext_wall = "EV3 Exterior Wall Assembly (R-14.59 / U-0.0686)"
+    ext_win = "EV3 Exterior Window Construction (U-0.36&#44 SHGC-0.38)"
+    assert ext_wall in constructions
+    assert ext_win in constructions
 
     outdoor_walls = [
         o
@@ -89,9 +92,7 @@ def test_ev3_to_6a_materials(tmp_path: Path):
     ]
     assert outdoor_walls
     for o in outdoor_walls:
-        assert str(o.Construction_Name) == (
-            "90.1-2019 Nonresidential CZ 5 Exterior Wall (Mass)"
-        )
+        assert str(o.Construction_Name) == ext_wall
 
     windows = [
         o
@@ -100,14 +101,11 @@ def test_ev3_to_6a_materials(tmp_path: Path):
     ]
     assert windows
     for o in windows:
-        assert str(o.Construction_Name) == (
-            "90.1-2019 Nonresidential CZ 5 Glazing (Operable)"
-        )
+        assert str(o.Construction_Name) == ext_win
 
-    # InteriorFurnishings wiped with library; InternalMass retargeted.
+    # Source has no defaultConstruction, so template InternalMass is dropped.
     im = list(idf.idfobjects.get("INTERNALMASS", []))
-    assert im
-    assert all(str(o.Construction_Name) == "defaultConstruction" for o in im)
+    assert not im
 
 
 def test_cli_map_materials(tmp_path: Path):

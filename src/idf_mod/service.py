@@ -31,7 +31,7 @@ class MappingService:
     Orchestrates plenum strip → extract → scale → wall height → WWR → materials → loads.
 
     Designed so a FastAPI route can call `map_footprint` without CLI concerns.
-    HVAC mapper is exposed but raises NotImplementedError.
+    HVAC and schedule mapping raise NotImplementedError until those mappers exist.
     """
 
     def __init__(
@@ -88,10 +88,21 @@ class MappingService:
         skip_wwr: bool = False,
         skip_material: bool = False,
         skip_loads: bool = False,
+        skip_hvac: bool = True,
+        skip_schedules: bool = True,
     ) -> MappingResult:
         source_path = Path(source_path)
         template_path = Path(template_path)
         output_path = Path(output_path)
+
+        # ponytail: fail-fast stubs; move HVAC/schedule apply_idf to after loads
+        # (before write) when those mappers exist.
+        if not skip_hvac:
+            self.hvac.apply(template_path, source_path)
+        if not skip_schedules:
+            raise NotImplementedError(
+                "detailed schedule mapping is not implemented"
+            )
 
         # Working template (plenum strip first, before footprint scale).
         tmpl = load_idf(template_path)

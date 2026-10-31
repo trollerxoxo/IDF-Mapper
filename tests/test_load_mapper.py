@@ -240,3 +240,57 @@ def test_full_map_load_densities_nonzero(tmp_path: Path):
     assert float(lights[0].Watts_per_Floor_Area) == pytest.approx(
         float(s.idfobjects["LIGHTS"][0].Watts_per_Floor_Area)
     )
+
+
+def test_cli_map_step1_keeps_doe_loads(tmp_path: Path):
+    out = tmp_path / "mapped.idf"
+    assert (
+        main(
+            [
+                "map-step1",
+                str(EV3),
+                str(DOE6A),
+                "-o",
+                str(out),
+                "--skip-wall-height",
+                "--skip-wwr",
+            ]
+        )
+        == 0
+    )
+    idf = load_idf(out)
+    people = list(idf.idfobjects.get("PEOPLE", []))
+    assert people
+    assert all(str(o.Name) != "Mapped People" for o in people)
+    mapped = [
+        o
+        for o in idf.idfobjects.get("ZONELIST", [])
+        if str(o.Name) == "MappedLoads"
+    ]
+    assert not mapped
+
+
+def test_cli_map_step2_raises(tmp_path: Path):
+    with pytest.raises(NotImplementedError, match="HvacMapper"):
+        main(
+            [
+                "map-step2",
+                str(tmp_path / "src.idf"),
+                str(tmp_path / "tmpl.idf"),
+                "-o",
+                str(tmp_path / "out.idf"),
+            ]
+        )
+
+
+def test_cli_map_step3_raises(tmp_path: Path):
+    with pytest.raises(NotImplementedError, match="HvacMapper"):
+        main(
+            [
+                "map-step3",
+                str(tmp_path / "src.idf"),
+                str(tmp_path / "tmpl.idf"),
+                "-o",
+                str(tmp_path / "out.idf"),
+            ]
+        )

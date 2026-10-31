@@ -12,14 +12,57 @@ from idf_mod.mappers.loads import LoadMapper
 from idf_mod.mappers.material import MaterialMapper
 from idf_mod.service import MappingService
 
+_MAP_STEPS = {"map-step1", "map-step2", "map-step3"}
+
+
+def _add_map_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("source", type=Path, help="Detailed source IDF")
+    p.add_argument("template", type=Path, help="DOE / template IDF")
+    p.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        required=True,
+        help="Output IDF path",
+    )
+    p.add_argument(
+        "--exclude-plenums",
+        action="store_true",
+        help="Exclude plenum zones when extracting (also default-stripped in map)",
+    )
+    p.add_argument(
+        "--skip-plenum",
+        action="store_true",
+        help="Do not strip plenum zones/surfaces before mapping",
+    )
+    p.add_argument(
+        "--skip-wall-height",
+        action="store_true",
+        help="Skip per-story floor-to-floor wall height matching",
+    )
+    p.add_argument(
+        "--skip-wwr",
+        action="store_true",
+        help="Skip building-wide WWR window scaling",
+    )
+    p.add_argument(
+        "--skip-material",
+        action="store_true",
+        help="Skip source material/construction library replace",
+    )
+    p.add_argument(
+        "--print-plan",
+        action="store_true",
+        help="Print per-story sx, sy JSON to stdout",
+    )
+
 
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="idf-mod",
         description=(
-            "Map a detailed source IDF onto a DOE template: strip plenums, "
-            "per-floor AABB footprint, per-story wall heights, building-wide WWR, "
-            "source material/construction library, people/lights/plug densities."
+            "Map a detailed source IDF onto a DOE template in three steps: "
+            "geometry+materials, then loads+HVAC, then detailed schedules."
         ),
     )
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -32,51 +75,21 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Exclude zones whose names contain 'plenum' (DOE template helper)",
     )
 
-    mp = sub.add_parser("map", help="Map template geometry to match source")
-    mp.add_argument("source", type=Path, help="Detailed source IDF")
-    mp.add_argument("template", type=Path, help="DOE / template IDF")
-    mp.add_argument(
-        "-o",
-        "--output",
-        type=Path,
-        required=True,
-        help="Output IDF path",
+    s1 = sub.add_parser(
+        "map-step1",
+        help="Geometry + materials (plenums, footprint, wall height, WWR, constructions)",
     )
-    mp.add_argument(
-        "--exclude-plenums",
-        action="store_true",
-        help="Exclude plenum zones when extracting (also default-stripped in map)",
+    _add_map_args(s1)
+    s2 = sub.add_parser(
+        "map-step2",
+        help="Step 1 + area-weighted loads + HVAC (HVAC not implemented)",
     )
-    mp.add_argument(
-        "--skip-plenum",
-        action="store_true",
-        help="Do not strip plenum zones/surfaces before mapping",
+    _add_map_args(s2)
+    s3 = sub.add_parser(
+        "map-step3",
+        help="Step 2 + detailed source schedules (not implemented)",
     )
-    mp.add_argument(
-        "--skip-wall-height",
-        action="store_true",
-        help="Skip per-story floor-to-floor wall height matching",
-    )
-    mp.add_argument(
-        "--skip-wwr",
-        action="store_true",
-        help="Skip building-wide WWR window scaling",
-    )
-    mp.add_argument(
-        "--skip-material",
-        action="store_true",
-        help="Skip source material/construction library replace",
-    )
-    mp.add_argument(
-        "--skip-loads",
-        action="store_true",
-        help="Skip people/lights/plug density mapping",
-    )
-    mp.add_argument(
-        "--print-plan",
-        action="store_true",
-        help="Print per-story sx, sy JSON to stdout",
-    )
+    _add_map_args(s3)
 
     mats = sub.add_parser(
         "map-materials",
@@ -162,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(payload, indent=2))
         return 0
 
-    if args.cmd == "map":
+    if args.cmd in _MAP_STEPS:
         result = svc.map_footprint(
             args.source,
             args.template,
@@ -171,7 +184,9 @@ def main(argv: list[str] | None = None) -> int:
             skip_wall_height=args.skip_wall_height,
             skip_wwr=args.skip_wwr,
             skip_material=args.skip_material,
-            skip_loads=args.skip_loads,
+            skip_loads=args.cmd == "map-step1",
+            skip_hvac=args.cmd == "map-step1",
+            skip_schedules=args.cmd != "map-step3",
         )
         if args.print_plan:
             plan = [

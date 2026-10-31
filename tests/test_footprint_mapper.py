@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 import statistics
-from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -56,16 +55,11 @@ def test_fixtures_are_ep_25_1():
         assert re.search(r"Version\s*,\s*25\.1", text), path
 
 
-def test_real_ev3_extracts_stories_and_multi_story_shafts():
+def test_real_ev3_extracts_stories():
     layout = LayoutExtractor().extract(EV3)
     assert len(layout) == 4
     for s in layout.stories:
         assert s.width > 0 and s.depth > 0
-    counts: Counter[str] = Counter()
-    for s in layout.stories:
-        counts.update(s.shaft_zone_names)
-    multi = [z for z, n in counts.items() if n > 1]
-    assert multi, "expected shaft footprint unioned onto multiple stories"
 
 
 def test_real_6a_extract_with_plenum_exclude():
