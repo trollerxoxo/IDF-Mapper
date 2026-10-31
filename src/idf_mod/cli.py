@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from idf_mod.extraction import doe_plenum_exclude
+from idf_mod.mappers.loads import LoadMapper
 from idf_mod.mappers.material import MaterialMapper
 from idf_mod.service import MappingService
 
@@ -18,7 +19,7 @@ def _build_parser() -> argparse.ArgumentParser:
         description=(
             "Map a detailed source IDF onto a DOE template: strip plenums, "
             "per-floor AABB footprint, per-story wall heights, building-wide WWR, "
-            "source material/construction library."
+            "source material/construction library, people/lights/plug densities."
         ),
     )
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -67,6 +68,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Skip source material/construction library replace",
     )
     mp.add_argument(
+        "--skip-loads",
+        action="store_true",
+        help="Skip people/lights/plug density mapping",
+    )
+    mp.add_argument(
         "--print-plan",
         action="store_true",
         help="Print per-story sx, sy JSON to stdout",
@@ -93,6 +99,28 @@ def _build_parser() -> argparse.ArgumentParser:
         required=True,
         help="Output IDF path",
     )
+
+    loads = sub.add_parser(
+        "map-loads",
+        help="Replace people/lights/plug densities only (keep geometry as-is)",
+    )
+    loads.add_argument(
+        "geometry",
+        type=Path,
+        help="IDF whose geometry and DOE load schedules are kept",
+    )
+    loads.add_argument(
+        "loads",
+        type=Path,
+        help="IDF whose people/lights/plug densities are area-weighted onto geometry",
+    )
+    loads.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        required=True,
+        help="Output IDF path",
+    )
     return p
 
 
@@ -101,6 +129,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "map-materials":
         out = MaterialMapper().apply(args.geometry, args.materials, args.output)
+        print(f"Wrote {out}", file=sys.stderr)
+        return 0
+
+    if args.cmd == "map-loads":
+        out = LoadMapper().apply(args.geometry, args.loads, args.output)
         print(f"Wrote {out}", file=sys.stderr)
         return 0
 
@@ -138,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
             skip_wall_height=args.skip_wall_height,
             skip_wwr=args.skip_wwr,
             skip_material=args.skip_material,
+            skip_loads=args.skip_loads,
         )
         if args.print_plan:
             plan = [

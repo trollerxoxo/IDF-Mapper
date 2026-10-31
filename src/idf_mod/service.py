@@ -1,4 +1,4 @@
-"""FastAPI-ready facade for IDF footprint / height / WWR / material mapping."""
+"""FastAPI-ready facade for IDF footprint / height / WWR / material / load mapping."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from idf_mod.extraction import ExtractConfig, LayoutExtractor
 from idf_mod.idf_parse import load_idf, write_idf
 from idf_mod.mappers.footprint import FootprintMapper
 from idf_mod.mappers.hvac import HvacMapper
+from idf_mod.mappers.loads import LoadMapper
 from idf_mod.mappers.material import MaterialMapper
 from idf_mod.mappers.plenum import PlenumRemover
 from idf_mod.mappers.wall_height import WallHeightMapper
@@ -27,7 +28,7 @@ class MappingResult:
 
 class MappingService:
     """
-    Orchestrates plenum strip → extract → scale → wall height → WWR → materials.
+    Orchestrates plenum strip → extract → scale → wall height → WWR → materials → loads.
 
     Designed so a FastAPI route can call `map_footprint` without CLI concerns.
     HVAC mapper is exposed but raises NotImplementedError.
@@ -39,6 +40,7 @@ class MappingService:
         strategy: PerFloorAabbScaleStrategy | None = None,
         footprint: FootprintMapper | None = None,
         materials: MaterialMapper | None = None,
+        loads: LoadMapper | None = None,
         hvac: HvacMapper | None = None,
         plenum: PlenumRemover | None = None,
         wall_height: WallHeightMapper | None = None,
@@ -49,6 +51,7 @@ class MappingService:
         self.strategy = strategy or PerFloorAabbScaleStrategy()
         self.footprint = footprint or FootprintMapper(self.extractor)
         self.materials = materials or MaterialMapper()
+        self.loads = loads or LoadMapper()
         self.hvac = hvac or HvacMapper()
         self.plenum = plenum or PlenumRemover()
         self.wall_height = wall_height or WallHeightMapper(self.extractor)
@@ -84,6 +87,7 @@ class MappingService:
         skip_wall_height: bool = False,
         skip_wwr: bool = False,
         skip_material: bool = False,
+        skip_loads: bool = False,
     ) -> MappingResult:
         source_path = Path(source_path)
         template_path = Path(template_path)
@@ -113,6 +117,9 @@ class MappingService:
 
         if not skip_material:
             self.materials.apply_idf(tmpl, src)
+
+        if not skip_loads:
+            self.loads.apply_idf(tmpl, src)
 
         write_idf(tmpl, output_path)
         return MappingResult(
