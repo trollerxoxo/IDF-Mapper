@@ -2,8 +2,8 @@
 
 UV Python package that maps a detailed source IDF onto a DOE template floor plate:
 strip plenums, scale per-floor XY footprints (AABB), match per-story wall heights,
-match building-wide window-to-wall ratio (WWR), then replace the material/construction
-library from the source.
+match building-wide window-to-wall ratio (WWR), replace the material/construction
+library from the source, then map people/lights/plug densities (keeping DOE schedules).
 
 ## Features (v2)
 
@@ -14,6 +14,7 @@ library from the source.
 - **WallHeightMapper** — per-story floor-to-floor heights from the source (decision 1A)
 - **WwrMapper** — one building-wide WWR; scale template windows about center (decision 2A)
 - **MaterialMapper** — wipe template `Material*` / `WindowMaterial*` / `Construction*`, copy from source, retarget surfaces by `(Surface_Type, OBC)` (fenestration by `Surface_Type`); `InternalMass` → source `defaultConstruction` or removed
+- **LoadMapper** — wipe template People/Lights/ElectricEquipment; area-weight source densities over every zone (shafts included at 0 when missing); keep DOE schedule names; emit whole-building loads on `MappedLoads` ZoneList
 - **Stub** — `HvacMapper` raises `NotImplementedError`
 - **FastAPI-ready** — call `MappingService.map_footprint(...)` from a route later
 
@@ -29,14 +30,17 @@ uv sync --extra dev
 # Per-story metrics (JSON)
 uv run idf-mod extract path/to/source.idf
 
-# Full map: plenums → footprint → wall height → WWR → materials
+# Full map: plenums → footprint → wall height → WWR → materials → loads
 uv run idf-mod map path/to/source.idf path/to/template.idf -o out.idf --print-plan
 
 # Optional skips
-uv run idf-mod map source.idf template.idf -o out.idf --skip-wwr --skip-wall-height --skip-material
+uv run idf-mod map source.idf template.idf -o out.idf --skip-wwr --skip-wall-height --skip-material --skip-loads
 
 # Materials only: keep geometry from A, constructions from B
 uv run idf-mod map-materials geometry_a.idf materials_b.idf -o out.idf
+
+# Loads only: keep geometry + DOE schedules from A, densities from B
+uv run idf-mod map-loads geometry_a.idf loads_b.idf -o out.idf
 ```
 
 ## Library
@@ -80,7 +84,7 @@ src/idf_mod/
   geom.py                Polygon area / UV clamp helpers
   extraction.py          LayoutExtractor (Z-band + shafts)
   strategies/            RatioStrategy + PerFloorAabbScaleStrategy
-  mappers/               Plenum, Footprint, WallHeight, WWR, Material + Hvac stub
+  mappers/               Plenum, Footprint, WallHeight, WWR, Material, Loads + Hvac stub
   service.py             MappingService facade
   cli.py                 Thin CLI
 ```

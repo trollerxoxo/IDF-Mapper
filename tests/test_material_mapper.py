@@ -74,7 +74,7 @@ def test_material_mapper_synthetic_library_replace():
 def test_ev3_to_6a_materials(tmp_path: Path):
     out = tmp_path / "mapped.idf"
     MappingService().map_footprint(
-        EV3, DOE6A, out, skip_wall_height=True, skip_wwr=True
+        EV3, DOE6A, out, skip_wall_height=True, skip_wwr=True, skip_loads=True
     )
     idf = load_idf(out)
     constructions = {str(o.Name) for o in idf.idfobjects.get("CONSTRUCTION", [])}

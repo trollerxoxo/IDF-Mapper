@@ -116,6 +116,7 @@ def test_per_floor_aabb_scale_and_mapper_roundtrip(tmp_path: Path):
         skip_wall_height=True,
         skip_wwr=True,
         skip_material=True,  # synthetics have no Construction library
+        skip_loads=True,  # synthetics have no People/Lights/Equipment
     )
     assert out.is_file()
     scaled = LayoutExtractor().extract(result.output_path)
