@@ -173,6 +173,45 @@ def test_ev3_to_6a_loads(tmp_path: Path):
     assert float(eq.Watts_per_Floor_Area) > 0
 
 
+# SpaceList-targeted loads (OpenStudio-style); shaft SpaceList has lights only.
+_SRC_SPACELIST = """\
+Version, 25.1;
+
+Zone, ZOffice, 0, 0, 0, 0, 1, 1, autoCalculate, , 20, Yes;
+Zone, ZShaft, 0, 0, 0, 0, 1, 1, autoCalculate, , 10, Yes;
+
+Space, ZOffice Space, ZOffice, , , , OfficeType;
+Space, ZShaft Space, ZShaft, , , , ShaftType;
+
+SpaceList, OfficeType, ZOffice Space;
+SpaceList, ShaftType, ZShaft Space;
+
+Schedule:Constant, SrcOcc, Fraction, 1;
+Schedule:Constant, SrcAct, Any Number, 120;
+Schedule:Constant, SrcLit, Fraction, 1;
+Schedule:Constant, SrcEq, Fraction, 1;
+
+People, POffice, OfficeType, SrcOcc, People/Area, , 0.3, , 0.3, , SrcAct;
+Lights, LOffice, OfficeType, SrcLit, Watts/Area, , 12, , 0, 0.4, 0.2;
+Lights, LShaft, ShaftType, SrcLit, Watts/Area, , 3, , 0, 0.4, 0.2;
+ElectricEquipment, EOffice, OfficeType, SrcEq, Watts/Area, , 9, , 0, 0.5, 0;
+"""
+
+
+def test_spacelist_targets_include_shafts_in_average():
+    # people: office 0.3 on 20 m2, shaft 0 → (0.3*20 + 0*10)/30 = 0.2
+    # lights: 12 on 20 + 3 on 10 → (240+30)/30 = 9
+    # equip: 9 on 20 + 0 on 10 → 180/30 = 6
+    out = LoadMapper().apply_text(_TMPL, _SRC_SPACELIST)
+    idf = load_idf(out)
+    p = idf.idfobjects["PEOPLE"][0]
+    lit = idf.idfobjects["LIGHTS"][0]
+    eq = idf.idfobjects["ELECTRICEQUIPMENT"][0]
+    assert float(p.People_per_Floor_Area) == pytest.approx(0.2)
+    assert float(lit.Watts_per_Floor_Area) == pytest.approx(9.0)
+    assert float(eq.Watts_per_Floor_Area) == pytest.approx(6.0)
+
+
 def test_full_map_load_densities_nonzero(tmp_path: Path):
     """Regression: full map pipeline must not emit zero people/lights/plug densities."""
     out = tmp_path / "mapped.idf"

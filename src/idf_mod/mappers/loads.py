@@ -8,7 +8,14 @@ from pathlib import Path
 
 from eppy.modeleditor import IDF
 
-from idf_mod.idf_parse import idf_to_text, load_idf, write_idf, zones
+from idf_mod.idf_parse import (
+    building_surfaces,
+    idf_to_text,
+    load_idf,
+    surface_vertices,
+    write_idf,
+    zones,
+)
 
 log = logging.getLogger(__name__)
 
@@ -69,7 +76,41 @@ def _float(obj, name: str, default: float = 0.0) -> float:
 
 def _zone_area(zone_obj) -> float:
     a = _float(zone_obj, "Floor_Area", 0.0)
-    return a if a > 0 else 1.0
+    return a if a > 0 else 0.0
+
+
+def _floor_areas_from_surfaces(idf: IDF) -> dict[str, float]:
+    """Shoelace XY area of Floor surfaces, summed per zone."""
+    out: dict[str, float] = {}
+    for obj in building_surfaces(idf):
+        if str(obj.Surface_Type or "").lower() != "floor":
+            continue
+        zn = str(obj.Zone_Name or "")
+        if not zn:
+            continue
+        verts = surface_vertices(obj)
+        if len(verts) < 3:
+            continue
+        area = 0.0
+        n = len(verts)
+        for i in range(n):
+            x1, y1, _ = verts[i]
+            x2, y2, _ = verts[(i + 1) % n]
+            area += x1 * y2 - x2 * y1
+        out[zn] = out.get(zn, 0.0) + abs(area) * 0.5
+    return out
+
+
+def _zone_areas(idf: IDF, zone_objs: dict) -> dict[str, float]:
+    """Prefer Zone.Floor_Area; fall back to Floor-surface shoelace; else 1.0."""
+    from_surf = _floor_areas_from_surfaces(idf)
+    areas: dict[str, float] = {}
+    for name, z in zone_objs.items():
+        a = _zone_area(z)
+        if a <= 0:
+            a = from_surf.get(name, 0.0)
+        areas[name] = a if a > 0 else 1.0
+    return areas
 
 
 def _method(obj) -> str:
@@ -97,30 +138,70 @@ def _watts_area(obj) -> float | None:
     return None
 
 
+def _extensible_members(obj, prefix: str) -> list[str]:
+    members: list[str] = []
+    for fn in obj.fieldnames:
+        if not fn or fn == "key" or fn == "Name":
+            continue
+        if not str(fn).startswith(prefix):
+            continue
+        v = getattr(obj, fn, None)
+        if v is None or v == "":
+            continue
+        members.append(str(v))
+    return members
+
+
 def _zone_list_members(idf: IDF) -> dict[str, list[str]]:
-    out: dict[str, list[str]] = {}
-    for zl in _objs(idf, "ZONELIST"):
-        name = str(zl.Name)
-        members: list[str] = []
-        for fn in zl.fieldnames:
-            if not fn or fn == "key" or fn == "Name":
-                continue
-            if not str(fn).startswith("Zone_"):
-                continue
-            v = getattr(zl, fn, None)
-            if v is None or v == "":
-                continue
-            members.append(str(v))
-        out[name] = members
+    return {
+        str(zl.Name): _extensible_members(zl, "Zone_")
+        for zl in _objs(idf, "ZONELIST")
+    }
+
+
+def _space_list_members(idf: IDF) -> dict[str, list[str]]:
+    return {
+        str(sl.Name): _extensible_members(sl, "Space_")
+        for sl in _objs(idf, "SPACELIST")
+    }
+
+
+def _space_to_zone(idf: IDF) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for sp in _objs(idf, "SPACE"):
+        name = str(sp.Name)
+        zn = str(_f(sp, "Zone_Name") or "").strip()
+        if name and zn:
+            out[name] = zn
     return out
 
 
-def _expand_targets(target: str, zone_lists: dict[str, list[str]], all_zones: set[str]) -> list[str]:
+def _expand_targets(
+    target: str,
+    zone_lists: dict[str, list[str]],
+    space_lists: dict[str, list[str]],
+    space_zones: dict[str, str],
+    all_zones: set[str],
+) -> list[str]:
+    """Resolve Zone, ZoneList, Space, or SpaceList name → zone names."""
+    if not target:
+        return []
     if target in zone_lists:
-        return list(zone_lists[target])
+        return [z for z in zone_lists[target] if z in all_zones]
     if target in all_zones:
         return [target]
-    # Unknown target (Space / SpaceList) — skip
+    if target in space_lists:
+        zones_out: list[str] = []
+        for sp in space_lists[target]:
+            zn = space_zones.get(sp)
+            if zn and zn in all_zones:
+                zones_out.append(zn)
+            elif sp in all_zones:
+                zones_out.append(sp)
+        return zones_out
+    if target in space_zones:
+        zn = space_zones[target]
+        return [zn] if zn in all_zones else []
     return []
 
 
@@ -190,7 +271,9 @@ def _aggregate(source_idf: IDF) -> _DensityAgg:
     zone_objs = {str(z.Name): z for z in zones(source_idf)}
     all_zones = set(zone_objs)
     zone_lists = _zone_list_members(source_idf)
-    areas = {n: _zone_area(z) for n, z in zone_objs.items()}
+    space_lists = _space_list_members(source_idf)
+    space_zones = _space_to_zone(source_idf)
+    areas = _zone_areas(source_idf, zone_objs)
 
     people_d: dict[str, float] = {n: 0.0 for n in all_zones}
     lights_d: dict[str, float] = {n: 0.0 for n in all_zones}
@@ -208,7 +291,9 @@ def _aggregate(source_idf: IDF) -> _DensityAgg:
         if people_rep is None:
             people_rep = obj
         target = str(_f(obj, _ZONE_FIELD) or "")
-        for zn in _expand_targets(target, zone_lists, all_zones):
+        for zn in _expand_targets(
+            target, zone_lists, space_lists, space_zones, all_zones
+        ):
             people_d[zn] = people_d.get(zn, 0.0) + dens
             people_matched += 1
 
@@ -220,7 +305,9 @@ def _aggregate(source_idf: IDF) -> _DensityAgg:
         if lights_rep is None:
             lights_rep = obj
         target = str(_f(obj, _ZONE_FIELD) or "")
-        for zn in _expand_targets(target, zone_lists, all_zones):
+        for zn in _expand_targets(
+            target, zone_lists, space_lists, space_zones, all_zones
+        ):
             lights_d[zn] = lights_d.get(zn, 0.0) + dens
             lights_matched += 1
 
@@ -237,7 +324,9 @@ def _aggregate(source_idf: IDF) -> _DensityAgg:
         if equip_rep is None:
             equip_rep = obj
         target = str(_f(obj, _ZONE_FIELD) or "")
-        for zn in _expand_targets(target, zone_lists, all_zones):
+        for zn in _expand_targets(
+            target, zone_lists, space_lists, space_zones, all_zones
+        ):
             equip_d[zn] = equip_d.get(zn, 0.0) + dens
             equip_matched += 1
 
