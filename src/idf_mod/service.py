@@ -119,6 +119,9 @@ class MappingService:
             self.materials.apply_idf(tmpl, src)
 
         if not skip_loads:
+            # Reload source so load aggregation is not affected by earlier
+            # eppy mutations on the shared in-memory source IDF.
+            src = load_idf(source_path)
             self.loads.apply_idf(tmpl, src)
 
         write_idf(tmpl, output_path)
