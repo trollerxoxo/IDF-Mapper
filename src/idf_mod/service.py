@@ -28,10 +28,10 @@ class MappingResult:
 
 class MappingService:
     """
-    Orchestrates plenum strip → extract → scale → wall height → WWR → materials → loads.
+    Orchestrates plenum strip → extract → scale → wall height → WWR → materials → loads → HVAC.
 
     Designed so a FastAPI route can call `map_footprint` without CLI concerns.
-    HVAC and schedule mapping raise NotImplementedError until those mappers exist.
+    Schedule mapping raises NotImplementedError until that mapper exists.
     """
 
     def __init__(
@@ -95,10 +95,7 @@ class MappingService:
         template_path = Path(template_path)
         output_path = Path(output_path)
 
-        # ponytail: fail-fast stubs; move HVAC/schedule apply_idf to after loads
-        # (before write) when those mappers exist.
-        if not skip_hvac:
-            self.hvac.apply(template_path, source_path)
+        # ponytail: fail-fast until a schedule mapper exists.
         if not skip_schedules:
             raise NotImplementedError(
                 "detailed schedule mapping is not implemented"
@@ -133,7 +130,12 @@ class MappingService:
             # Reload source so load aggregation is not affected by earlier
             # eppy mutations on the shared in-memory source IDF.
             src = load_idf(source_path)
-            self.loads.apply_idf(tmpl, src)
+            density_source = "idf" if not skip_schedules else "ashrae"
+            self.loads.apply_idf(tmpl, src, density_source=density_source)
+
+        if not skip_hvac:
+            src = load_idf(source_path)
+            self.hvac.apply_idf(tmpl, src)
 
         write_idf(tmpl, output_path)
         return MappingResult(

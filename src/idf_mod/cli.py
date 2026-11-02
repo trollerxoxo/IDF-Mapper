@@ -82,9 +82,14 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_map_args(s1)
     s2 = sub.add_parser(
         "map-step2",
-        help="Step 1 + area-weighted loads + HVAC (HVAC not implemented)",
+        help="Step 1 + area-weighted loads + HVAC (VAV:NoReheat, perimeter HW baseboards)",
     )
     _add_map_args(s2)
+    s2.add_argument(
+        "--skip-hvac",
+        action="store_true",
+        help="Run step 2 without HVAC morph (keep DOE VAV:Reheat)",
+    )
     s3 = sub.add_parser(
         "map-step3",
         help="Step 2 + detailed source schedules (not implemented)",
@@ -185,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
             skip_wwr=args.skip_wwr,
             skip_material=args.skip_material,
             skip_loads=args.cmd == "map-step1",
-            skip_hvac=args.cmd == "map-step1",
+            skip_hvac=args.cmd == "map-step1" or getattr(args, "skip_hvac", False),
             skip_schedules=args.cmd != "map-step3",
         )
         if args.print_plan:

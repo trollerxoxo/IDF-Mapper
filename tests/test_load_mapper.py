@@ -6,9 +6,10 @@ from pathlib import Path
 
 import pytest
 
+from idf_mod.ashrae import ASHRAE_90_1_2010_INSTITUTIONAL, classify_space_type
 from idf_mod.cli import main
 from idf_mod.idf_parse import building_surfaces, load_idf
-from idf_mod.mappers.loads import LoadMapper
+from idf_mod.mappers.loads import LoadMapper, _aggregate, _aggregate_ashrae
 from idf_mod.service import MappingService
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -212,6 +213,56 @@ def test_spacelist_targets_include_shafts_in_average():
     assert float(eq.Watts_per_Floor_Area) == pytest.approx(6.0)
 
 
+# Classroom_A=10 + Office_B=10, no Space objects — classify from zone-name tokens.
+_SRC_ASHRAE = """\
+Version, 25.1;
+
+Zone, Classroom_A, 0, 0, 0, 0, 1, 1, autoCalculate, , 10, Yes;
+Zone, Office_B, 0, 0, 0, 0, 1, 1, autoCalculate, , 10, Yes;
+"""
+
+
+def test_ashrae_synthetic_classroom_office_wavg():
+    tmpl = load_idf(_TMPL)
+    src = load_idf(_SRC_ASHRAE)
+    LoadMapper().apply_idf(tmpl, src, density_source="ashrae")
+    c = ASHRAE_90_1_2010_INSTITUTIONAL["classroom"]
+    o = ASHRAE_90_1_2010_INSTITUTIONAL["office"]
+    p = tmpl.idfobjects["PEOPLE"][0]
+    lit = tmpl.idfobjects["LIGHTS"][0]
+    eq = tmpl.idfobjects["ELECTRICEQUIPMENT"][0]
+    assert float(p.People_per_Floor_Area) == pytest.approx(
+        (c.people_per_m2 + o.people_per_m2) / 2
+    )
+    assert float(lit.Watts_per_Floor_Area) == pytest.approx(
+        (c.lights_w_per_m2 + o.lights_w_per_m2) / 2
+    )
+    assert float(eq.Watts_per_Floor_Area) == pytest.approx(
+        (c.equip_w_per_m2 + o.equip_w_per_m2) / 2
+    )
+    assert str(p.Number_of_People_Schedule_Name) == "Occupancy_Schedule"
+    assert str(lit.Schedule_Name) == "Lighting_Schedule"
+    assert str(eq.Schedule_Name) == "Equipment_Schedule"
+
+
+def test_ev3_all_space_types_classify_ashrae_differs_from_idf():
+    src = load_idf(EV3)
+    types = {
+        str(getattr(sp, "Space_Type", "") or "")
+        for sp in (src.idfobjects.get("SPACE") or [])
+    }
+    types.discard("")
+    assert types
+    unmatched = [t for t in sorted(types) if classify_space_type(t) is None]
+    assert unmatched == []
+
+    ashrae = _aggregate_ashrae(src)
+    idf = _aggregate(src)
+    assert ashrae.people_per_m2 != pytest.approx(idf.people_per_m2)
+    assert ashrae.lights_w_per_m2 != pytest.approx(idf.lights_w_per_m2)
+    assert ashrae.equip_w_per_m2 != pytest.approx(idf.equip_w_per_m2)
+
+
 def test_full_map_load_densities_nonzero(tmp_path: Path):
     """Regression: full map pipeline must not emit zero people/lights/plug densities."""
     out = tmp_path / "mapped.idf"
@@ -230,15 +281,14 @@ def test_full_map_load_densities_nonzero(tmp_path: Path):
     assert float(people[0].People_per_Floor_Area) > 0
     assert float(lights[0].Watts_per_Floor_Area) > 0
     assert float(equip[0].Watts_per_Floor_Area) > 0
-    # Same densities as standalone LoadMapper (reload must not change math).
-    solo = tmp_path / "solo.idf"
-    LoadMapper().apply(DOE6A, EV3, solo)
-    s = load_idf(solo)
+    # Step 2 uses ASHRAE, not calibrated standalone LoadMapper (density_source=idf).
+    tmpl = load_idf(DOE6A)
+    LoadMapper().apply_idf(tmpl, load_idf(EV3), density_source="ashrae")
     assert float(people[0].People_per_Floor_Area) == pytest.approx(
-        float(s.idfobjects["PEOPLE"][0].People_per_Floor_Area)
+        float(tmpl.idfobjects["PEOPLE"][0].People_per_Floor_Area)
     )
     assert float(lights[0].Watts_per_Floor_Area) == pytest.approx(
-        float(s.idfobjects["LIGHTS"][0].Watts_per_Floor_Area)
+        float(tmpl.idfobjects["LIGHTS"][0].Watts_per_Floor_Area)
     )
 
 
@@ -270,21 +320,30 @@ def test_cli_map_step1_keeps_doe_loads(tmp_path: Path):
     assert not mapped
 
 
-def test_cli_map_step2_raises(tmp_path: Path):
-    with pytest.raises(NotImplementedError, match="HvacMapper"):
+def test_cli_map_step2_skip_hvac_runs(tmp_path: Path):
+    out = tmp_path / "mapped.idf"
+    assert (
         main(
             [
                 "map-step2",
-                str(tmp_path / "src.idf"),
-                str(tmp_path / "tmpl.idf"),
+                str(EV3),
+                str(DOE6A),
                 "-o",
-                str(tmp_path / "out.idf"),
+                str(out),
+                "--skip-hvac",
+                "--skip-wall-height",
+                "--skip-wwr",
             ]
         )
+        == 0
+    )
+    idf = load_idf(out)
+    people = list(idf.idfobjects.get("PEOPLE", []))
+    assert any(str(o.Name) == "Mapped People" for o in people)
 
 
 def test_cli_map_step3_raises(tmp_path: Path):
-    with pytest.raises(NotImplementedError, match="HvacMapper"):
+    with pytest.raises(NotImplementedError, match="schedule"):
         main(
             [
                 "map-step3",

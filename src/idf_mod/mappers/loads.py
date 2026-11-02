@@ -8,6 +8,7 @@ from pathlib import Path
 
 from eppy.modeleditor import IDF
 
+from idf_mod.ashrae import ASHRAE_90_1_2010_INSTITUTIONAL, classify_space_type
 from idf_mod.idf_parse import (
     building_surfaces,
     idf_to_text,
@@ -391,6 +392,83 @@ def _aggregate(source_idf: IDF) -> _DensityAgg:
     )
 
 
+def _aggregate_ashrae(source_idf: IDF) -> _DensityAgg:
+    """Area-weight ASHRAE 90.1 densities from classified source space types."""
+    zone_objs = {str(z.Name): z for z in zones(source_idf)}
+    if not zone_objs:
+        raise ValueError("Source IDF has no Zone objects for load averaging")
+    space_zones = _space_to_zone(source_idf)
+    areas = _zone_areas(source_idf, zone_objs)
+
+    space_types: dict[str, str] = {}
+    for sp in _objs(source_idf, "SPACE"):
+        space_types[str(sp.Name)] = str(_f(sp, "Space_Type") or "").strip()
+
+    zone_spaces: dict[str, list[str]] = {n: [] for n in zone_objs}
+    for sp_name, zn in space_zones.items():
+        if zn in zone_spaces:
+            zone_spaces[zn].append(sp_name)
+
+    people_d: dict[str, float] = {}
+    lights_d: dict[str, float] = {}
+    equip_d: dict[str, float] = {}
+    unmatched: list[str] = []
+
+    for zn in zone_objs:
+        key = None
+        for sp_name in zone_spaces[zn]:
+            st = space_types.get(sp_name) or ""
+            if st:
+                key = classify_space_type(st)
+                if key:
+                    break
+        if key is None:
+            key = classify_space_type(zn)
+        if key is None:
+            for sp_name in zone_spaces[zn]:
+                key = classify_space_type(sp_name)
+                if key:
+                    break
+        if key is None:
+            unmatched.append(zn)
+            continue
+        spec = ASHRAE_90_1_2010_INSTITUTIONAL[key]
+        people_d[zn] = spec.people_per_m2
+        lights_d[zn] = spec.lights_w_per_m2
+        equip_d[zn] = spec.equip_w_per_m2
+
+    if unmatched:
+        raise ValueError(
+            "Unmatched zone(s) for ASHRAE space-type classification: "
+            + ", ".join(sorted(unmatched))
+        )
+
+    total_area = sum(areas[n] for n in zone_objs)
+    if total_area <= 0:
+        raise ValueError("Source zone floor areas sum to zero")
+
+    def wavg(dens: dict[str, float]) -> float:
+        return sum(dens[n] * areas[n] for n in zone_objs) / total_area
+
+    # Always emit people/lights/equip; table zeros are real densities.
+    # Fractions: existing fallbacks (no calibrated source objects).
+    return _DensityAgg(
+        people_per_m2=wavg(people_d),
+        lights_w_per_m2=wavg(lights_d),
+        equip_w_per_m2=wavg(equip_d),
+        people_frac_radiant=0.3,
+        lights_frac_radiant=0.0,
+        lights_frac_visible=0.0,
+        lights_return_air=0.0,
+        equip_frac_radiant=0.0,
+        equip_frac_latent=0.0,
+        equip_frac_lost=0.0,
+        has_people=True,
+        has_lights=True,
+        has_equip=True,
+    )
+
+
 def _is_plenum_zone_name(name: str) -> bool:
     return "plenum" in name.lower()
 
@@ -482,8 +560,19 @@ class LoadMapper:
         self.apply_idf(tmpl, src)
         return idf_to_text(tmpl)
 
-    def apply_idf(self, template_idf: IDF, source_idf: IDF) -> None:
-        agg = _aggregate(source_idf)
+    def apply_idf(
+        self,
+        template_idf: IDF,
+        source_idf: IDF,
+        *,
+        density_source: str = "idf",
+    ) -> None:
+        if density_source == "ashrae":
+            agg = _aggregate_ashrae(source_idf)
+        elif density_source == "idf":
+            agg = _aggregate(source_idf)
+        else:
+            raise ValueError(f"Unknown density_source {density_source!r}")
         if not (agg.has_people or agg.has_lights or agg.has_equip):
             raise ValueError(
                 "Source has no People/Lights/ElectricEquipment density objects to map"

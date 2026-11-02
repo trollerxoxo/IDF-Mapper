@@ -18,7 +18,6 @@ from idf_mod.idf_parse import (
     surface_vertices,
     zones,
 )
-from idf_mod.mappers.hvac import HvacMapper
 from idf_mod.mappers.plenum import PlenumRemover
 from idf_mod.mappers.wall_height import WallHeightMapper, story_heights_from_source
 from idf_mod.mappers.wwr import WwrMapper, compute_wwr
@@ -131,11 +130,6 @@ def test_story_count_mismatch_clamps():
     assert len(plan.scales) == len(short)
     # Extra template stories reuse the last source story's AABB.
     assert plan.scales[-1].source is source.stories[-1]
-
-
-def test_hvac_stub():
-    with pytest.raises(NotImplementedError):
-        HvacMapper().apply(DOE6A, EV3)
 
 
 def test_no_hardcoded_fixture_names_in_library():
