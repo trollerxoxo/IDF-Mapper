@@ -62,7 +62,7 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="idf-mod",
         description=(
             "Map a detailed source IDF onto a DOE template in three steps: "
-            "geometry+materials, then loads+HVAC, then detailed schedules."
+            "geometry+materials, then ASHRAE loads+HVAC, then calibrated densities."
         ),
     )
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -92,9 +92,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     s3 = sub.add_parser(
         "map-step3",
-        help="Step 2 + detailed source schedules (not implemented)",
+        help="Step 2 + calibrated source people/lights/plug densities (DOE schedules kept)",
     )
     _add_map_args(s3)
+    s3.add_argument(
+        "--skip-hvac",
+        action="store_true",
+        help="Run step 3 without HVAC morph (keep DOE VAV:Reheat)",
+    )
 
     mats = sub.add_parser(
         "map-materials",

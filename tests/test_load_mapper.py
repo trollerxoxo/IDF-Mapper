@@ -342,14 +342,61 @@ def test_cli_map_step2_skip_hvac_runs(tmp_path: Path):
     assert any(str(o.Name) == "Mapped People" for o in people)
 
 
-def test_cli_map_step3_raises(tmp_path: Path):
-    with pytest.raises(NotImplementedError, match="schedule"):
+def test_cli_map_step3_runs(tmp_path: Path):
+    out = tmp_path / "mapped.idf"
+    assert (
         main(
             [
                 "map-step3",
-                str(tmp_path / "src.idf"),
-                str(tmp_path / "tmpl.idf"),
+                str(EV3),
+                str(DOE6A),
                 "-o",
-                str(tmp_path / "out.idf"),
+                str(out),
+                "--skip-hvac",
+                "--skip-wall-height",
+                "--skip-wwr",
             ]
         )
+        == 0
+    )
+    idf = load_idf(out)
+    people = list(idf.idfobjects.get("PEOPLE", []))
+    assert any(str(o.Name) == "Mapped People" for o in people)
+    assert str(people[0].Number_of_People_Schedule_Name) == "Occupancy_Schedule"
+
+
+def test_step3_calibrated_densities_keep_doe_schedules(tmp_path: Path):
+    out = tmp_path / "mapped.idf"
+    MappingService().map_footprint(
+        EV3,
+        DOE6A,
+        out,
+        skip_schedules=False,
+        skip_hvac=True,
+        skip_wall_height=True,
+        skip_wwr=True,
+    )
+    idf = load_idf(out)
+    agg = _aggregate(load_idf(EV3))
+    people = list(idf.idfobjects.get("PEOPLE", []))
+    lights = list(idf.idfobjects.get("LIGHTS", []))
+    equip = [
+        o
+        for o in idf.idfobjects.get("ELECTRICEQUIPMENT", [])
+        if str(o.Design_Level_Calculation_Method or "").lower() == "watts/area"
+    ]
+    assert len(people) == 1 and len(lights) == 1 and len(equip) == 1
+    assert float(people[0].People_per_Floor_Area) == pytest.approx(agg.people_per_m2)
+    assert float(lights[0].Watts_per_Floor_Area) == pytest.approx(agg.lights_w_per_m2)
+    assert float(equip[0].Watts_per_Floor_Area) == pytest.approx(agg.equip_w_per_m2)
+    assert str(people[0].Number_of_People_Schedule_Name) == "Occupancy_Schedule"
+    assert str(lights[0].Schedule_Name) == "Lighting_Schedule"
+    assert str(equip[0].Schedule_Name) == "Equipment_Schedule"
+
+    by_name = {
+        str(o.Name): str(o.Schedule_Name)
+        for o in (idf.idfobjects.get("SETPOINTMANAGER:SCHEDULED") or [])
+    }
+    assert by_name["Setpoint Manager Scheduled 1"] == "Supply Air Temp - 55.04F"
+    assert by_name["District cooling"] == "Chilled Water Loop Temp - 44F"
+    assert by_name["Scheduled HW Temp"] == "Hot Water Loop Temp - 140F"

@@ -12,6 +12,7 @@ from idf_mod.mappers.hvac import HvacMapper
 from idf_mod.mappers.loads import LoadMapper
 from idf_mod.mappers.material import MaterialMapper
 from idf_mod.mappers.plenum import PlenumRemover
+from idf_mod.mappers.special_days import SpecialDaysMapper
 from idf_mod.mappers.wall_height import WallHeightMapper
 from idf_mod.mappers.wwr import WwrMapper
 from idf_mod.models import BuildingLayout, ScalePlan
@@ -31,7 +32,7 @@ class MappingService:
     Orchestrates plenum strip → extract → scale → wall height → WWR → materials → loads → HVAC.
 
     Designed so a FastAPI route can call `map_footprint` without CLI concerns.
-    Schedule mapping raises NotImplementedError until that mapper exists.
+    skip_schedules=False selects calibrated IDF densities (step 3); DOE schedules stay.
     """
 
     def __init__(
@@ -42,6 +43,7 @@ class MappingService:
         materials: MaterialMapper | None = None,
         loads: LoadMapper | None = None,
         hvac: HvacMapper | None = None,
+        special_days: SpecialDaysMapper | None = None,
         plenum: PlenumRemover | None = None,
         wall_height: WallHeightMapper | None = None,
         wwr: WwrMapper | None = None,
@@ -53,6 +55,7 @@ class MappingService:
         self.materials = materials or MaterialMapper()
         self.loads = loads or LoadMapper()
         self.hvac = hvac or HvacMapper()
+        self.special_days = special_days or SpecialDaysMapper()
         self.plenum = plenum or PlenumRemover()
         self.wall_height = wall_height or WallHeightMapper(self.extractor)
         self.wwr = wwr or WwrMapper()
@@ -95,12 +98,6 @@ class MappingService:
         template_path = Path(template_path)
         output_path = Path(output_path)
 
-        # ponytail: fail-fast until a schedule mapper exists.
-        if not skip_schedules:
-            raise NotImplementedError(
-                "detailed schedule mapping is not implemented"
-            )
-
         # Working template (plenum strip first, before footprint scale).
         tmpl = load_idf(template_path)
         do_plenum = self.strip_plenums if skip_plenum is None else not skip_plenum
@@ -130,12 +127,16 @@ class MappingService:
             # Reload source so load aggregation is not affected by earlier
             # eppy mutations on the shared in-memory source IDF.
             src = load_idf(source_path)
+            # ponytail: skip_schedules gates density source only (ashrae vs idf);
+            # DOE schedule names stay via LoadMapper._capture_schedules.
             density_source = "idf" if not skip_schedules else "ashrae"
             self.loads.apply_idf(tmpl, src, density_source=density_source)
 
         if not skip_hvac:
             src = load_idf(source_path)
             self.hvac.apply_idf(tmpl, src)
+
+        self.special_days.apply_idf(tmpl)
 
         write_idf(tmpl, output_path)
         return MappingResult(

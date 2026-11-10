@@ -1,8 +1,8 @@
 # IDF Mapper
 
 UV Python package that maps a detailed source IDF onto a DOE template floor plate
-in three steps: geometry + materials, then area-weighted loads + HVAC, then
-detailed source schedules.
+in three steps: geometry + materials, then ASHRAE loads + HVAC, then calibrated
+people/lights/plug densities (DOE schedules kept).
 
 ## Features (v2)
 
@@ -15,7 +15,6 @@ detailed source schedules.
 - **MaterialMapper** — wipe template `Material*` / `WindowMaterial*` / `Construction*`, copy from source, retarget surfaces by `(Surface_Type, OBC)` (fenestration by `Surface_Type`); `InternalMass` → source `defaultConstruction` or removed
 - **LoadMapper** — wipe template People/Lights/ElectricEquipment; keep DOE schedule names; emit whole-building loads on `MappedLoads` ZoneList. Step 2 (`skip_schedules=True`) area-weights ASHRAE 90.1-2010 densities from classified space types; step 3 / `map-loads` uses calibrated source People/Lights/ElectricEquipment densities (shafts included at 0 when missing)
 - **HvacMapper** — in-place morph of template `VAV:Reheat` → source-majority `VAV:NoReheat`; HW baseboards on perimeter zones only; DOE air/plant loops and HVAC schedules kept. Source FCU/PTAC skipped.
-- **Stubs** — detailed schedule mapping raises `NotImplementedError` (`map-step3`)
 - **FastAPI-ready** — call `MappingService.map_footprint(...)` from a route later
 
 ## Install
@@ -36,7 +35,7 @@ uv run idf-mod map-step1 path/to/source.idf path/to/template.idf -o out.idf --pr
 # Step 2: step 1 + loads + HVAC (VAV:NoReheat, perimeter HW baseboards)
 uv run idf-mod map-step2 source.idf template.idf -o out.idf
 
-# Step 3: step 2 + detailed schedules (raises until schedules exist)
+# Step 3: calibrated densities (DOE schedules kept, including HVAC)
 uv run idf-mod map-step3 source.idf template.idf -o out.idf
 
 # Optional geometry skips (any step)
@@ -90,7 +89,7 @@ src/idf_mod/
   geom.py                Polygon area / UV clamp helpers
   extraction.py          LayoutExtractor (Z-band + shafts)
   strategies/            RatioStrategy + PerFloorAabbScaleStrategy
-  mappers/               Plenum, Footprint, WallHeight, WWR, Material, Loads, HVAC
+  mappers/               Plenum, Footprint, WallHeight, WWR, Material, Loads, HVAC, Schedules
   service.py             MappingService facade
   cli.py                 Thin CLI
 ```
