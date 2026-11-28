@@ -1,0 +1,138 @@
+
+Material,
+    EV3 Acoustic Ceiling Tile 1/2 in (13mm),    !- Name
+    Smooth,                   !- Roughness
+    0.0127,                   !- Thickness {m}
+    0.06,                     !- Conductivity {W/m-K}
+    368,                      !- Density {kg/m3}
+    590,                      !- Specific Heat {J/kg-K}
+    0.9,                      !- Thermal Absorptance
+    0.7,                      !- Solar Absorptance
+    0.7;                      !- Visible Absorptance
+
+Material,
+    EV3 Concrete Slab 4 in (100mm),    !- Name
+    Smooth,                   !- Roughness
+    0.1016,                   !- Thickness {m}
+    1.73,                     !- Conductivity {W/m-K}
+    2240,                     !- Density {kg/m3}
+    900,                      !- Specific Heat {J/kg-K}
+    0.9,                      !- Thermal Absorptance
+    0.7,                      !- Solar Absorptance
+    0.7;                      !- Visible Absorptance
+
+Material,
+    EV3 Exterior Cladding Panel,    !- Name
+    Smooth,                   !- Roughness
+    0.003,                    !- Thickness {m}
+    205,                      !- Conductivity {W/m-K}
+    2700,                     !- Density {kg/m3}
+    900,                      !- Specific Heat {J/kg-K}
+    0.9,                      !- Thermal Absorptance
+    0.6,                      !- Solar Absorptance
+    0.6;                      !- Visible Absorptance
+
+Material,
+    EV3 Gypsum Board 5/8 in (16mm),    !- Name
+    Smooth,                   !- Roughness
+    0.0159,                   !- Thickness {m}
+    0.16,                     !- Conductivity {W/m-K}
+    800,                      !- Density {kg/m3}
+    1090,                     !- Specific Heat {J/kg-K}
+    0.9,                      !- Thermal Absorptance
+    0.7,                      !- Solar Absorptance
+    0.7;                      !- Visible Absorptance
+
+Material,
+    EV3 Roof Membrane (EPDM/TPO),    !- Name
+    Smooth,                   !- Roughness
+    0.0095,                   !- Thickness {m}
+    0.16,                     !- Conductivity {W/m-K}
+    1120,                     !- Density {kg/m3}
+    1460,                     !- Specific Heat {J/kg-K}
+    0.9,                      !- Thermal Absorptance
+    0.3,                      !- Solar Absorptance
+    0.3;                      !- Visible Absorptance
+
+Material:NoMass,
+    EV3 Exterior Wall Insulation Layer (R-14.59),    !- Name
+    Smooth,                   !- Roughness
+    2.56891657,               !- Thermal Resistance {m2-K/W}
+    0.9,                      !- Thermal Absorptance
+    0.7,                      !- Solar Absorptance
+    0.7;                      !- Visible Absorptance
+
+Material:NoMass,
+    EV3 Roof Insulation Layer (R-31.6),    !- Name
+    Smooth,                   !- Roughness
+    5.565076,                 !- Thermal Resistance {m2-K/W}
+    0.9,                      !- Thermal Absorptance
+    0.7,                      !- Solar Absorptance
+    0.7;                      !- Visible Absorptance
+
+Material:NoMass,
+    EV3 Slab Extruded Polystyrene Layer (R-10.0),    !- Name
+    Smooth,                   !- Roughness
+    1.7611,                   !- Thermal Resistance {m2-K/W}
+    0.9,                      !- Thermal Absorptance
+    0.7,                      !- Solar Absorptance
+    0.7;                      !- Visible Absorptance
+
+Material:AirGap,
+    EV3 3.5 in Wall Air Cavity,    !- Name
+    0.16;                     !- Thermal Resistance {m2-K/W}
+
+WindowMaterial:SimpleGlazingSystem,
+    EV3 Skylight Glazing (U-0.36&#44 SHGC-0.38),    !- Name
+    2.04417468,               !- UFactor {W/m2-K}
+    0.38,                     !- Solar Heat Gain Coefficient
+    0.42;                     !- Visible Transmittance
+
+WindowMaterial:SimpleGlazingSystem,
+    EV3 Window Glazing (U-0.36&#44 SHGC-0.38&#44 VT-0.42),    !- Name
+    2.04417468,               !- UFactor {W/m2-K}
+    0.38,                     !- Solar Heat Gain Coefficient
+    0.42;                     !- Visible Transmittance
+
+Construction,
+    EV3 Exterior Wall Assembly (R-14.59 / U-0.0686),    !- Name
+    EV3 Exterior Cladding Panel,    !- Outside Layer
+    EV3 Exterior Wall Insulation Layer (R-14.59),    !- Layer 2
+    EV3 Gypsum Board 5/8 in (16mm);    !- Layer 3
+
+Construction,
+    EV3 Exterior Window Construction (U-0.36&#44 SHGC-0.38),    !- Name
+    EV3 Window Glazing (U-0.36&#44 SHGC-0.38&#44 VT-0.42);    !- Outside Layer
+
+Construction,
+    EV3 Ground Slab Assembly (R-10.0 + 4in Concrete),    !- Name
+    EV3 Slab Extruded Polystyrene Layer (R-10.0),    !- Outside Layer
+    EV3 Concrete Slab 4 in (100mm);    !- Layer 2
+
+Construction,
+    EV3 Interior Inter-Floor Deck (Concrete + Tile),    !- Name
+    EV3 Concrete Slab 4 in (100mm),    !- Outside Layer
+    EV3 3.5 in Wall Air Cavity,    !- Layer 2
+    EV3 Acoustic Ceiling Tile 1/2 in (13mm);    !- Layer 3
+
+Construction,
+    EV3 Interior Inter-Floor Deck (Concrete + Tile) Reversed,    !- Name
+    EV3 Acoustic Ceiling Tile 1/2 in (13mm),    !- Outside Layer
+    EV3 3.5 in Wall Air Cavity,    !- Layer 2
+    EV3 Concrete Slab 4 in (100mm);    !- Layer 3
+
+Construction,
+    EV3 Interior Partition Wall (2x Gypsum + Cavity),    !- Name
+    EV3 Gypsum Board 5/8 in (16mm),    !- Outside Layer
+    EV3 3.5 in Wall Air Cavity,    !- Layer 2
+    EV3 Gypsum Board 5/8 in (16mm);    !- Layer 3
+
+Construction,
+    EV3 Overhead Skylight Construction (U-0.36&#44 SHGC-0.38),    !- Name
+    EV3 Skylight Glazing (U-0.36&#44 SHGC-0.38);    !- Outside Layer
+
+Construction,
+    EV3 Roof Assembly (R-31.6 / U-0.0316),    !- Name
+    EV3 Roof Membrane (EPDM/TPO),    !- Outside Layer
+    EV3 Roof Insulation Layer (R-31.6),    !- Layer 2
+    EV3 Gypsum Board 5/8 in (16mm);    !- Layer 3

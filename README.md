@@ -15,12 +15,15 @@ people/lights/plug densities (DOE schedules kept).
 - **MaterialMapper** — wipe template `Material*` / `WindowMaterial*` / `Construction*`, copy from source, retarget surfaces by `(Surface_Type, OBC)` (fenestration by `Surface_Type`); `InternalMass` → source `defaultConstruction` or removed
 - **LoadMapper** — wipe template People/Lights/ElectricEquipment; keep DOE schedule names; emit whole-building loads on `MappedLoads` ZoneList. Step 2 (`skip_schedules=True`) area-weights ASHRAE 90.1-2010 densities from classified space types; step 3 / `map-loads` uses calibrated source People/Lights/ElectricEquipment densities (shafts included at 0 when missing)
 - **HvacMapper** — in-place morph of template `VAV:Reheat` → source-majority `VAV:NoReheat`; HW baseboards on perimeter zones only; DOE air/plant loops and HVAC schedules kept. Source FCU/PTAC skipped.
-- **FastAPI-ready** — call `MappingService.map_footprint(...)` from a route later
+- **JSON payload path** — `MappingService.map_from_payload(...)` morphs a DOE template from geometry/loads/HVAC facts (no source IDF); envelope via catalog package `doe` | `mass_ev3`
+- **FastAPI demo** — `POST /map/step1|2|3` with Swagger defaults matching CLI `map-stepN(ev3, 6A)`
 
 ## Install
 
 ```bash
 uv sync --extra dev
+# API / Swagger demo
+uv sync --extra dev --extra api
 ```
 
 ## CLI
@@ -59,6 +62,26 @@ for sc in result.plan.scales:
     print(sc.story_index, sc.sx, sc.sy)
 ```
 
+JSON (no source IDF) — defaults under `examples/ev3_stepN.json`:
+
+```python
+import json
+from pathlib import Path
+from idf_mod.service import MappingService
+
+payload = json.loads(Path("examples/ev3_step1.json").read_text())
+MappingService().map_from_payload(payload, template="6A", output_path="out.idf", step=1)
+```
+
+## API
+
+```bash
+uv run --extra api uvicorn idf_mod.api:app --reload
+# Swagger: http://127.0.0.1:8000/docs
+# POST /map/step1|2|3?template=6A  →  {job_id, plan, loads, download_url}
+# GET  /map/download/{job_id}
+```
+
 ## Tests
 
 ```bash
@@ -83,15 +106,14 @@ Example output: `outputs/6A_mapped_from_ev3.idf`.
 
 ```
 src/idf_mod/
-  models.py              FloorPolygon, FloorMetrics, BuildingLayout, ScalePlan
-  idf_parse.py           eppy load/save + surface vertex helpers
-  idd/V25-1-0-Energy+.idd  Vendored EnergyPlus 25.1 IDD (no EP install needed)
-  geom.py                Polygon area / UV clamp helpers
-  extraction.py          LayoutExtractor (Z-band + shafts)
-  strategies/            RatioStrategy + PerFloorAabbScaleStrategy
-  mappers/               Plenum, Footprint, WallHeight, WWR, Material, Loads, HVAC, Schedules
-  service.py             MappingService facade
-  cli.py                 Thin CLI
+  models.py / schemas.py   geometry dataclasses + JSON payload models
+  payload_from_source.py   EV3 → examples/ev3_stepN.json extractor
+  catalogs/envelopes/      mass_ev3 library.idf + roles.json
+  templates/6A.idf         vendored DOE template for the API
+  api.py                   FastAPI POST /map/stepN + download
+  mappers/                 Plenum, Footprint, WallHeight, WWR, Material, Loads, HVAC, …
+  service.py               map_footprint + map_from_payload
+  cli.py                   Thin CLI (source-IDF path unchanged)
 ```
 
 IDF objects (zones, `BuildingSurface:Detailed`, `FenestrationSurface:Detailed`, …)

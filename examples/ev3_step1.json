@@ -1,0 +1,34 @@
+{
+  "geometry": {
+    "stories": [
+      {
+        "story": 1,
+        "width": 22.744799999999998,
+        "depth": 38.1371,
+        "floor_to_floor": 3.962
+      },
+      {
+        "story": 2,
+        "width": 22.744799999999998,
+        "depth": 38.0361,
+        "floor_to_floor": 5.0
+      },
+      {
+        "story": 3,
+        "width": 68.64150000000001,
+        "depth": 38.0361,
+        "floor_to_floor": 5.0
+      },
+      {
+        "story": 4,
+        "width": 68.64150000000001,
+        "depth": 38.0361,
+        "floor_to_floor": 5.0
+      }
+    ],
+    "wwr": 0.3540042556017706,
+    "constructions": {
+      "package": "mass_ev3"
+    }
+  }
+}

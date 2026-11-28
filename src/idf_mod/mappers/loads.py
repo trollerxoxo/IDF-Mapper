@@ -534,6 +534,54 @@ def _emit(
         eq.Fraction_Lost = agg.equip_frac_lost
 
 
+def _aggregate_ashrae_zones(
+    zones: list[tuple[str, float]],
+) -> _DensityAgg:
+    """Area-weight ASHRAE densities from (space_type_key, area_m2) pairs.
+
+    Mirrors ``_aggregate_ashrae`` wavg so float results match when zone order
+    and areas match the source path.
+    """
+    if not zones:
+        raise ValueError("No ASHRAE zones provided for load averaging")
+
+    people_d: list[float] = []
+    lights_d: list[float] = []
+    equip_d: list[float] = []
+    areas_l: list[float] = []
+    for key, area in zones:
+        if key not in ASHRAE_90_1_2010_INSTITUTIONAL:
+            raise ValueError(f"Unknown ASHRAE space_type {key!r}")
+        spec = ASHRAE_90_1_2010_INSTITUTIONAL[key]
+        people_d.append(spec.people_per_m2)
+        lights_d.append(spec.lights_w_per_m2)
+        equip_d.append(spec.equip_w_per_m2)
+        areas_l.append(area)
+
+    total_area = sum(areas_l)
+    if total_area <= 0:
+        raise ValueError("ASHRAE zone floor areas sum to zero")
+
+    def wavg(dens: list[float]) -> float:
+        return sum(d * a for d, a in zip(dens, areas_l, strict=True)) / total_area
+
+    return _DensityAgg(
+        people_per_m2=wavg(people_d),
+        lights_w_per_m2=wavg(lights_d),
+        equip_w_per_m2=wavg(equip_d),
+        people_frac_radiant=0.3,
+        lights_frac_radiant=0.0,
+        lights_frac_visible=0.0,
+        lights_return_air=0.0,
+        equip_frac_radiant=0.0,
+        equip_frac_latent=0.0,
+        equip_frac_lost=0.0,
+        has_people=True,
+        has_lights=True,
+        has_equip=True,
+    )
+
+
 class LoadMapper:
     """
     Wipe template People/Lights/ElectricEquipment, area-weight source densities
@@ -573,6 +621,9 @@ class LoadMapper:
             agg = _aggregate(source_idf)
         else:
             raise ValueError(f"Unknown density_source {density_source!r}")
+        self.apply_agg(template_idf, agg)
+
+    def apply_agg(self, template_idf: IDF, agg: _DensityAgg) -> _DensityAgg:
         if not (agg.has_people or agg.has_lights or agg.has_equip):
             raise ValueError(
                 "Source has no People/Lights/ElectricEquipment density objects to map"
@@ -597,3 +648,44 @@ class LoadMapper:
             schedules.lighting,
             schedules.equipment,
         )
+        return agg
+
+    def apply_ashrae_zones(
+        self, template_idf: IDF, zones: list[tuple[str, float]]
+    ) -> _DensityAgg:
+        return self.apply_agg(template_idf, _aggregate_ashrae_zones(zones))
+
+    def apply_calibrated(
+        self,
+        template_idf: IDF,
+        *,
+        people_per_m2: float,
+        lights_w_per_m2: float,
+        equip_w_per_m2: float,
+        people_frac_radiant: float = 0.3,
+        lights_frac_radiant: float = 0.0,
+        lights_frac_visible: float = 0.0,
+        lights_return_air: float = 0.0,
+        equip_frac_radiant: float = 0.0,
+        equip_frac_latent: float = 0.0,
+        equip_frac_lost: float = 0.0,
+        has_people: bool = True,
+        has_lights: bool = True,
+        has_equip: bool = True,
+    ) -> _DensityAgg:
+        agg = _DensityAgg(
+            people_per_m2=people_per_m2,
+            lights_w_per_m2=lights_w_per_m2,
+            equip_w_per_m2=equip_w_per_m2,
+            people_frac_radiant=people_frac_radiant,
+            lights_frac_radiant=lights_frac_radiant,
+            lights_frac_visible=lights_frac_visible,
+            lights_return_air=lights_return_air,
+            equip_frac_radiant=equip_frac_radiant,
+            equip_frac_latent=equip_frac_latent,
+            equip_frac_lost=equip_frac_lost,
+            has_people=has_people,
+            has_lights=has_lights,
+            has_equip=has_equip,
+        )
+        return self.apply_agg(template_idf, agg)

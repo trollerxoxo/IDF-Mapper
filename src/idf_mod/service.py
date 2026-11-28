@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 from idf_mod.extraction import ExtractConfig, LayoutExtractor
 from idf_mod.idf_parse import load_idf, write_idf
@@ -15,8 +16,11 @@ from idf_mod.mappers.plenum import PlenumRemover
 from idf_mod.mappers.special_days import SpecialDaysMapper
 from idf_mod.mappers.wall_height import WallHeightMapper
 from idf_mod.mappers.wwr import WwrMapper
-from idf_mod.models import BuildingLayout, ScalePlan
+from idf_mod.models import BuildingLayout, FloorMetrics, ScalePlan
+from idf_mod.schemas import Step1Payload, Step2Payload, Step3Payload
 from idf_mod.strategies.per_floor_aabb import PerFloorAabbScaleStrategy
+
+_TEMPLATES = Path(__file__).resolve().parent / "templates"
 
 
 @dataclass
@@ -25,6 +29,59 @@ class MappingResult:
     template_layout: BuildingLayout
     plan: ScalePlan
     output_path: Path
+
+
+@dataclass
+class PayloadMappingResult:
+    source_layout: BuildingLayout
+    template_layout: BuildingLayout
+    plan: ScalePlan
+    output_path: Path
+    loads: dict[str, Any] | None = None
+
+
+def layout_from_stories(
+    stories: list[Any], *, source_path: str | None = None
+) -> BuildingLayout:
+    """Synthetic BuildingLayout from payload story width/depth/floor_to_floor."""
+    metrics: list[FloorMetrics] = []
+    z = 0.0
+    for s in stories:
+        story = int(s.story) if hasattr(s, "story") else int(s["story"])
+        width = float(s.width) if hasattr(s, "width") else float(s["width"])
+        depth = float(s.depth) if hasattr(s, "depth") else float(s["depth"])
+        f2f = (
+            float(s.floor_to_floor)
+            if hasattr(s, "floor_to_floor")
+            else float(s["floor_to_floor"])
+        )
+        metrics.append(
+            FloorMetrics(
+                story_index=story,
+                z_level=z,
+                area=width * depth,
+                xmin=0.0,
+                xmax=width,
+                ymin=0.0,
+                ymax=depth,
+            )
+        )
+        z += f2f
+    return BuildingLayout(stories=metrics, source_path=source_path)
+
+
+def resolve_template(template: str | Path) -> Path:
+    """Resolve a stem / ``*.idf`` name / absolute path to a template IDF."""
+    p = Path(template)
+    if p.is_file():
+        return p
+    name = p.name if p.suffix else f"{p.name}.idf"
+    if not name.lower().endswith(".idf"):
+        name = f"{name}.idf"
+    candidate = _TEMPLATES / name
+    if candidate.is_file():
+        return candidate
+    raise FileNotFoundError(f"Template not found: {template}")
 
 
 class MappingService:
@@ -144,4 +201,86 @@ class MappingService:
             template_layout=template_layout,
             plan=plan,
             output_path=output_path,
+        )
+
+    def map_from_payload(
+        self,
+        payload: Step1Payload | Step2Payload | Step3Payload | dict[str, Any],
+        template: str | Path,
+        output_path: str | Path,
+        *,
+        step: int,
+        skip_plenum: bool | None = None,
+        skip_wall_height: bool = False,
+        skip_wwr: bool = False,
+        skip_material: bool = False,
+    ) -> PayloadMappingResult:
+        """Morph DOE template from JSON facts (no source IDF on the request path)."""
+        if isinstance(payload, dict):
+            if step == 1:
+                payload = Step1Payload.model_validate(payload)
+            elif step == 2:
+                payload = Step2Payload.model_validate(payload)
+            elif step == 3:
+                payload = Step3Payload.model_validate(payload)
+            else:
+                raise ValueError(f"step must be 1, 2, or 3; got {step}")
+
+        template_path = resolve_template(template)
+        output_path = Path(output_path)
+
+        tmpl = load_idf(template_path)
+        do_plenum = self.strip_plenums if skip_plenum is None else not skip_plenum
+        if do_plenum:
+            self.plenum.apply_idf(tmpl)
+
+        source_layout = layout_from_stories(payload.geometry.stories)
+        template_layout = self.extractor.extract_idf(
+            tmpl, source_path=str(template_path)
+        )
+        plan = self.plan_scales(source_layout, template_layout)
+        self.footprint.apply_idf(tmpl, plan, template_layout)
+
+        if not skip_wall_height:
+            heights = [s.floor_to_floor for s in payload.geometry.stories]
+            self.wall_height.apply_heights(tmpl, template_layout, heights)
+
+        if not skip_wwr:
+            self.wwr.apply_idf(tmpl, target_wwr=payload.geometry.wwr)
+
+        if not skip_material:
+            self.materials.apply_package(
+                tmpl, payload.geometry.constructions.package
+            )
+
+        loads_info: dict[str, Any] | None = None
+        # Mirror CLI: step1 skip loads/hvac; step2 ashrae+hvac; step3 calibrated+hvac
+        if step >= 2:
+            if step == 2:
+                if not isinstance(payload, Step2Payload):
+                    raise TypeError("step 2 requires Step2Payload")
+                zones = [
+                    (z.space_type, z.area_m2) for z in payload.loads_ashrae.zones
+                ]
+                agg = self.loads.apply_ashrae_zones(tmpl, zones)
+            else:
+                if not isinstance(payload, Step3Payload):
+                    raise TypeError("step 3 requires Step3Payload")
+                agg = self.loads.apply_calibrated(
+                    tmpl, **payload.loads_calibrated.model_dump()
+                )
+            loads_info = asdict(agg)
+            self.hvac.apply_idf(
+                tmpl,
+                majority_air_terminal=payload.hvac.majority_air_terminal,
+            )
+
+        self.special_days.apply_idf(tmpl)
+        write_idf(tmpl, output_path)
+        return PayloadMappingResult(
+            source_layout=source_layout,
+            template_layout=template_layout,
+            plan=plan,
+            output_path=output_path,
+            loads=loads_info,
         )

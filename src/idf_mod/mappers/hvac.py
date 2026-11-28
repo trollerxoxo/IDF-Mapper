@@ -232,12 +232,23 @@ class HvacMapper:
         self.apply_idf(tmpl, src)
         return idf_to_text(tmpl)
 
-    def apply_idf(self, template_idf: IDF, source_idf: IDF) -> None:
-        majority = _majority_air_terminal_key(source_idf)
+    def apply_idf(
+        self,
+        template_idf: IDF,
+        source_idf: IDF | None = None,
+        *,
+        majority_air_terminal: str | None = None,
+    ) -> None:
+        if majority_air_terminal is not None:
+            majority = majority_air_terminal.upper().replace(" ", "")
+        elif source_idf is not None:
+            majority = _majority_air_terminal_key(source_idf)
+        else:
+            raise ValueError("source_idf or majority_air_terminal required")
         if majority != _SRC_TERMINAL:
             raise NotImplementedError(
                 "HvacMapper only morphs source-majority VAV:NoReheat onto "
-                f"template VAV:Reheat; source majority is {majority}"
+                f"template VAV:Reheat; majority is {majority}"
             )
 
         reheats = list(_objs(template_idf, _TMPL_TERMINAL))

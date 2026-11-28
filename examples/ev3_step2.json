@@ -1,0 +1,289 @@
+{
+  "geometry": {
+    "stories": [
+      {
+        "story": 1,
+        "width": 22.744799999999998,
+        "depth": 38.1371,
+        "floor_to_floor": 3.962
+      },
+      {
+        "story": 2,
+        "width": 22.744799999999998,
+        "depth": 38.0361,
+        "floor_to_floor": 5.0
+      },
+      {
+        "story": 3,
+        "width": 68.64150000000001,
+        "depth": 38.0361,
+        "floor_to_floor": 5.0
+      },
+      {
+        "story": 4,
+        "width": 68.64150000000001,
+        "depth": 38.0361,
+        "floor_to_floor": 5.0
+      }
+    ],
+    "wwr": 0.3540042556017706,
+    "constructions": {
+      "package": "mass_ev3"
+    }
+  },
+  "loads_ashrae": {
+    "zones": [
+      {
+        "area_m2": 17.01041423999999,
+        "space_type": "circulation_shafts"
+      },
+      {
+        "area_m2": 17.01041423999999,
+        "space_type": "circulation_shafts"
+      },
+      {
+        "area_m2": 17.01041423999999,
+        "space_type": "circulation_shafts"
+      },
+      {
+        "area_m2": 17.01041423999999,
+        "space_type": "circulation_shafts"
+      },
+      {
+        "area_m2": 526.7120626349999,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 236.2837488749999,
+        "space_type": "auditorium"
+      },
+      {
+        "area_m2": 6.282700540000064,
+        "space_type": "server_room"
+      },
+      {
+        "area_m2": 268.78772917000003,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 450.63906782999993,
+        "space_type": "studio"
+      },
+      {
+        "area_m2": 263.5953008600003,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 99.18708978999993,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 104.27103380999995,
+        "space_type": "classroom"
+      },
+      {
+        "area_m2": 105.50550335999992,
+        "space_type": "classroom"
+      },
+      {
+        "area_m2": 38.81404470000007,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 90.32947162000005,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 111.61481759999992,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 41.556459340000174,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 159.9253433800004,
+        "space_type": "storage_mech"
+      },
+      {
+        "area_m2": 62.276534249999955,
+        "space_type": "meeting"
+      },
+      {
+        "area_m2": 120.70888368000004,
+        "space_type": "office"
+      },
+      {
+        "area_m2": 121.92398074999983,
+        "space_type": "office"
+      },
+      {
+        "area_m2": 194.43408108,
+        "space_type": "office"
+      },
+      {
+        "area_m2": 40.07324923999977,
+        "space_type": "office"
+      },
+      {
+        "area_m2": 91.86785716000009,
+        "space_type": "office"
+      },
+      {
+        "area_m2": 49.50836981999987,
+        "space_type": "storage_mech"
+      },
+      {
+        "area_m2": 40.16327751,
+        "space_type": "washroom"
+      },
+      {
+        "area_m2": 263.5953008600003,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 99.17165671999993,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 104.27103380999995,
+        "space_type": "classroom"
+      },
+      {
+        "area_m2": 105.50550335999995,
+        "space_type": "classroom"
+      },
+      {
+        "area_m2": 91.40031836000003,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 30.78388454000003,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 16.3205859899997,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 65.09226963000015,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 14.94988332999992,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 29.210466270000097,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 27.96065195999995,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 83.99532189000001,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 81.76198464999999,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 35.04116415000044,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 17.177586479999945,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 12.084046930000113,
+        "space_type": "corridor"
+      },
+      {
+        "area_m2": 70.95328673999995,
+        "space_type": "circulation_shafts"
+      },
+      {
+        "area_m2": 79.69859928000028,
+        "space_type": "circulation_shafts"
+      },
+      {
+        "area_m2": 62.276534249999955,
+        "space_type": "meeting"
+      },
+      {
+        "area_m2": 38.18435634000002,
+        "space_type": "meeting"
+      },
+      {
+        "area_m2": 35.6861130599998,
+        "space_type": "meeting"
+      },
+      {
+        "area_m2": 180.79983126000002,
+        "space_type": "office"
+      },
+      {
+        "area_m2": 200.5485566200001,
+        "space_type": "office"
+      },
+      {
+        "area_m2": 167.4403737399996,
+        "space_type": "office"
+      },
+      {
+        "area_m2": 91.86785716000009,
+        "space_type": "office"
+      },
+      {
+        "area_m2": 49.60205956000004,
+        "space_type": "server_room"
+      },
+      {
+        "area_m2": 46.92557471999976,
+        "space_type": "storage_mech"
+      },
+      {
+        "area_m2": 40.16327751,
+        "space_type": "washroom"
+      },
+      {
+        "area_m2": 24.494463000000025,
+        "space_type": "circulation_shafts"
+      },
+      {
+        "area_m2": 24.494463000000025,
+        "space_type": "circulation_shafts"
+      },
+      {
+        "area_m2": 24.494463000000025,
+        "space_type": "circulation_shafts"
+      },
+      {
+        "area_m2": 24.494463000000025,
+        "space_type": "circulation_shafts"
+      },
+      {
+        "area_m2": 22.750926179999908,
+        "space_type": "circulation_shafts"
+      },
+      {
+        "area_m2": 12.303359959999966,
+        "space_type": "circulation_shafts"
+      },
+      {
+        "area_m2": 22.750926179999908,
+        "space_type": "circulation_shafts"
+      },
+      {
+        "area_m2": 22.750926179999908,
+        "space_type": "circulation_shafts"
+      }
+    ]
+  },
+  "hvac": {
+    "majority_air_terminal": "AirTerminal:SingleDuct:VAV:NoReheat"
+  }
+}

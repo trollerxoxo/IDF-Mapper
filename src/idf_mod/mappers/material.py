@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from pathlib import Path
 
@@ -14,6 +15,8 @@ from idf_mod.idf_parse import (
     load_idf,
     write_idf,
 )
+
+_CATALOGS = Path(__file__).resolve().parent.parent / "catalogs" / "envelopes"
 
 _FLIPPED = "_FLIPPED"
 
@@ -87,6 +90,31 @@ class MaterialMapper:
         self._wipe_library(template_idf)
         self._copy_library(template_idf, source_idf)
         roles, fen_roles = self._build_role_maps(source_idf)
+        regular = _regular_construction_names(template_idf)
+        self._assign_surfaces(template_idf, roles, regular)
+        self._assign_fenestration(template_idf, fen_roles)
+        self._fix_internal_mass(template_idf, regular)
+
+    def apply_package(self, template_idf: IDF, package: str) -> None:
+        """Apply a catalog envelope package; ``doe`` is a no-op."""
+        if package == "doe":
+            return
+        catalog = _CATALOGS / package
+        lib_path = catalog / "library.idf"
+        roles_path = catalog / "roles.json"
+        if not lib_path.is_file() or not roles_path.is_file():
+            raise FileNotFoundError(
+                f"Envelope package {package!r} missing library.idf or roles.json "
+                f"under {catalog}"
+            )
+        lib = load_idf(lib_path)
+        data = json.loads(roles_path.read_text(encoding="utf-8"))
+        roles = {
+            tuple(k.split("|", 1)): v for k, v in data["building"].items()
+        }
+        fen_roles = dict(data["fenestration"])
+        self._wipe_library(template_idf)
+        self._copy_library(template_idf, lib)
         regular = _regular_construction_names(template_idf)
         self._assign_surfaces(template_idf, roles, regular)
         self._assign_fenestration(template_idf, fen_roles)

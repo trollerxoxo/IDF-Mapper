@@ -62,18 +62,28 @@ class WwrMapper:
         self.apply_idf(tmpl, src)
         return idf_to_text(tmpl)
 
-    def apply_idf(self, template_idf: IDF, source_idf: IDF) -> None:
-        target = compute_wwr(source_idf)
+    def apply_idf(
+        self,
+        template_idf: IDF,
+        source_idf: IDF | None = None,
+        *,
+        target_wwr: float | None = None,
+    ) -> None:
+        if target_wwr is None:
+            if source_idf is None:
+                raise ValueError("source_idf required without target_wwr")
+            target = compute_wwr(source_idf)
+            if target.wall_area <= 1e-9:
+                raise ValueError("Source has no exterior wall area for WWR")
+            target_wwr = target.wwr
         current = compute_wwr(template_idf)
-        if target.wall_area <= 1e-9:
-            raise ValueError("Source has no exterior wall area for WWR")
         if current.wall_area <= 1e-9 or current.window_area <= 1e-9:
             # Nothing to scale
             return
         if current.wwr <= 1e-12:
             return
 
-        factor = math.sqrt(target.wwr / current.wwr)
+        factor = math.sqrt(target_wwr / current.wwr)
         # Clamp absurd factors (ponytail: ceiling ~4× linear; upgrade = per-wall WWR)
         factor = min(max(factor, 0.05), 4.0)
 

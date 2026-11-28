@@ -9,11 +9,17 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "eppy>=0.5.63",
+    "pydantic>=2.14.4",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
+]
+api = [
+    "fastapi>=0.165.0",
+    "httpx>=0.29.0",
+    "uvicorn>=0.55.0",
 ]
 
 [project.scripts]

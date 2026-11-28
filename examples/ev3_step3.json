@@ -1,0 +1,52 @@
+{
+  "geometry": {
+    "stories": [
+      {
+        "story": 1,
+        "width": 22.744799999999998,
+        "depth": 38.1371,
+        "floor_to_floor": 3.962
+      },
+      {
+        "story": 2,
+        "width": 22.744799999999998,
+        "depth": 38.0361,
+        "floor_to_floor": 5.0
+      },
+      {
+        "story": 3,
+        "width": 68.64150000000001,
+        "depth": 38.0361,
+        "floor_to_floor": 5.0
+      },
+      {
+        "story": 4,
+        "width": 68.64150000000001,
+        "depth": 38.0361,
+        "floor_to_floor": 5.0
+      }
+    ],
+    "wwr": 0.3540042556017706,
+    "constructions": {
+      "package": "mass_ev3"
+    }
+  },
+  "loads_calibrated": {
+    "people_per_m2": 0.23220040528287356,
+    "lights_w_per_m2": 3.6984295309656665,
+    "equip_w_per_m2": 4.198072545902527,
+    "people_frac_radiant": 0.3,
+    "lights_frac_radiant": 0.0,
+    "lights_frac_visible": 0.0,
+    "lights_return_air": 0.0,
+    "equip_frac_radiant": 0.0,
+    "equip_frac_latent": 0.0,
+    "equip_frac_lost": 0.0,
+    "has_people": true,
+    "has_lights": true,
+    "has_equip": true
+  },
+  "hvac": {
+    "majority_air_terminal": "AirTerminal:SingleDuct:VAV:NoReheat"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "building": {
+    "Ceiling|Adiabatic": "EV3 Interior Inter-Floor Deck (Concrete + Tile)",
+    "Ceiling|Surface": "EV3 Interior Inter-Floor Deck (Concrete + Tile)",
+    "Floor|Adiabatic": "EV3 Interior Inter-Floor Deck (Concrete + Tile)",
+    "Floor|Ground": "EV3 Ground Slab Assembly (R-10.0 + 4in Concrete)",
+    "Floor|Outdoors": "EV3 Interior Inter-Floor Deck (Concrete + Tile)",
+    "Floor|Surface": "EV3 Interior Inter-Floor Deck (Concrete + Tile) Reversed",
+    "Roof|Outdoors": "EV3 Roof Assembly (R-31.6 / U-0.0316)",
+    "Wall|Adiabatic": "EV3 Interior Partition Wall (2x Gypsum + Cavity)",
+    "Wall|Outdoors": "EV3 Exterior Wall Assembly (R-14.59 / U-0.0686)",
+    "Wall|Surface": "EV3 Interior Partition Wall (2x Gypsum + Cavity)"
+  },
+  "fenestration": {
+    "Window": "EV3 Exterior Window Construction (U-0.36&#44 SHGC-0.38)"
+  }
+}

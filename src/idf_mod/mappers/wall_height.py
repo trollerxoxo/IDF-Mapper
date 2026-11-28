@@ -70,19 +70,41 @@ class WallHeightMapper:
     def apply_idf(
         self,
         template_idf: IDF,
-        source_idf: IDF,
-        source_layout: BuildingLayout,
+        source_idf: IDF | None,
+        source_layout: BuildingLayout | None,
         template_layout: BuildingLayout,
+        *,
+        target_heights: list[float] | None = None,
     ) -> None:
         # ponytail: skip when story counts differ; auto floor-count / height
         # matching across unequal plates is future work.
-        if len(source_layout) != len(template_layout):
-            return
-        n = len(source_layout)
-        if n == 0:
-            return
+        if target_heights is not None:
+            target_h = list(target_heights)
+            n = len(template_layout)
+            if len(target_h) != n or n == 0:
+                return
+        else:
+            if source_idf is None or source_layout is None:
+                raise ValueError("source_idf/layout required without target_heights")
+            if len(source_layout) != len(template_layout):
+                return
+            n = len(source_layout)
+            if n == 0:
+                return
+            target_h = story_heights_from_source(source_idf, source_layout)
 
-        target_h = story_heights_from_source(source_idf, source_layout)
+        self.apply_heights(template_idf, template_layout, target_h)
+
+    def apply_heights(
+        self,
+        template_idf: IDF,
+        template_layout: BuildingLayout,
+        target_heights: list[float],
+    ) -> None:
+        n = len(template_layout)
+        if n == 0 or len(target_heights) != n:
+            return
+        target_h = list(target_heights)
         old_bands = [s.z_level for s in template_layout.stories]
         old_h = story_wall_heights(template_idf, old_bands)
 
