@@ -1,5 +1,6 @@
 {
   "geometry": {
+    "north_axis_deg": 55.0,
     "stories": [
       {
         "story": 1,
@@ -30,5 +31,85 @@
     "constructions": {
       "package": "mass_ev3"
     }
-  }
+  },
+  "holidays": [
+    {
+      "name": "UW_NewYearClosure",
+      "start": "1/1",
+      "duration_days": 4,
+      "type": "Holiday"
+    },
+    {
+      "name": "UW_WinterReadingWeek",
+      "start": "2/14",
+      "duration_days": 9,
+      "type": "Holiday"
+    },
+    {
+      "name": "UW_GoodFriday",
+      "start": "4/3",
+      "duration_days": 1,
+      "type": "Holiday"
+    },
+    {
+      "name": "UW_WinterStudyDays",
+      "start": "4/11",
+      "duration_days": 2,
+      "type": "Holiday"
+    },
+    {
+      "name": "UW_WinterSpringInterTerm",
+      "start": "4/26",
+      "duration_days": 8,
+      "type": "Holiday"
+    },
+    {
+      "name": "UW_VictoriaDay",
+      "start": "5/18",
+      "duration_days": 1,
+      "type": "Holiday"
+    },
+    {
+      "name": "UW_CanadaDay",
+      "start": "7/1",
+      "duration_days": 1,
+      "type": "Holiday"
+    },
+    {
+      "name": "UW_SpringStudyAndCivic",
+      "start": "8/1",
+      "duration_days": 3,
+      "type": "Holiday"
+    },
+    {
+      "name": "UW_LateSummerInterTerm",
+      "start": "8/16",
+      "duration_days": 23,
+      "type": "Holiday"
+    },
+    {
+      "name": "UW_FallReadingWeek",
+      "start": "10/10",
+      "duration_days": 9,
+      "type": "Holiday"
+    },
+    {
+      "name": "UW_FallStudyDays",
+      "start": "12/5",
+      "duration_days": 2,
+      "type": "Holiday"
+    },
+    {
+      "name": "UW_PreHolidayWrapUp",
+      "start": "12/23",
+      "duration_days": 1,
+      "type": "Holiday"
+    },
+    {
+      "name": "UW_HolidayShutdown",
+      "start": "12/24",
+      "duration_days": 8,
+      "type": "Holiday"
+    }
+  ]
 }

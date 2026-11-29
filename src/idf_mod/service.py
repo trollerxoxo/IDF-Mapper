@@ -23,6 +23,26 @@ from idf_mod.strategies.per_floor_aabb import PerFloorAabbScaleStrategy
 _TEMPLATES = Path(__file__).resolve().parent / "templates"
 
 
+def _building_objs(idf) -> list:
+    objs = idf.idfobjects.get("BUILDING")
+    if objs is None:
+        objs = idf.idfobjects.get("Building")
+    return list(objs or [])
+
+
+def _north_axis_from(idf) -> float:
+    objs = _building_objs(idf)
+    if not objs:
+        return 0.0
+    return float(getattr(objs[0], "North_Axis", 0) or 0)
+
+
+def _set_north_axis(idf, deg: float) -> None:
+    objs = _building_objs(idf)
+    if objs:
+        objs[0].North_Axis = deg
+
+
 @dataclass
 class MappingResult:
     source_layout: BuildingLayout
@@ -171,6 +191,9 @@ class MappingService:
         self.footprint.apply_idf(tmpl, plan, template_layout)
 
         src = load_idf(source_path)
+        # CLI parity: copy source Building North_Axis onto template.
+        _set_north_axis(tmpl, _north_axis_from(src))
+
         if not skip_wall_height:
             self.wall_height.apply_idf(tmpl, src, source_layout, template_layout)
 
@@ -240,6 +263,7 @@ class MappingService:
         )
         plan = self.plan_scales(source_layout, template_layout)
         self.footprint.apply_idf(tmpl, plan, template_layout)
+        _set_north_axis(tmpl, payload.geometry.north_axis_deg)
 
         if not skip_wall_height:
             heights = [s.floor_to_floor for s in payload.geometry.stories]
@@ -275,7 +299,7 @@ class MappingService:
                 majority_air_terminal=payload.hvac.majority_air_terminal,
             )
 
-        self.special_days.apply_idf(tmpl)
+        self.special_days.apply_idf(tmpl, payload.holidays)
         write_idf(tmpl, output_path)
         return PayloadMappingResult(
             source_layout=source_layout,

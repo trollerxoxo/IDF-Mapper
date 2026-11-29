@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from idf_mod.mappers.special_days import _UW_HOLIDAYS
+
 
 class StoryGeom(BaseModel):
     story: int
@@ -19,9 +21,24 @@ class Constructions(BaseModel):
 
 
 class Geometry(BaseModel):
+    north_axis_deg: float = 0.0
     stories: list[StoryGeom]
     wwr: float
     constructions: Constructions = Field(default_factory=Constructions)
+
+
+class Holiday(BaseModel):
+    name: str
+    start: str
+    duration_days: int
+    type: str = "Holiday"
+
+
+def _default_holidays() -> list[Holiday]:
+    # ponytail: built from _UW_HOLIDAYS — do not hand-copy a second list
+    return [
+        Holiday(name=n, start=s, duration_days=d) for n, s, d in _UW_HOLIDAYS
+    ]
 
 
 class AshraeZone(BaseModel):
@@ -55,6 +72,7 @@ class LoadsCalibrated(BaseModel):
 
 class Step1Payload(BaseModel):
     geometry: Geometry
+    holidays: list[Holiday] = Field(default_factory=_default_holidays)
 
 
 class Step2Payload(Step1Payload):

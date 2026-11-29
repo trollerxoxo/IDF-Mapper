@@ -18,10 +18,12 @@ from idf_mod.mappers.loads import (
 )
 from idf_mod.mappers.wall_height import story_heights_from_source
 from idf_mod.mappers.wwr import compute_wwr
+from idf_mod.mappers.special_days import _UW_HOLIDAYS
 from idf_mod.schemas import (
     AshraeZone,
     Constructions,
     Geometry,
+    Holiday,
     HvacSpec,
     LoadsAshrae,
     LoadsCalibrated,
@@ -78,6 +80,23 @@ def _ashrae_zones(source_idf) -> list[AshraeZone]:
     return out
 
 
+def _north_axis_deg(source_idf) -> float:
+    objs = source_idf.idfobjects.get("BUILDING")
+    if objs is None:
+        objs = source_idf.idfobjects.get("Building")
+    objs = list(objs or [])
+    if not objs:
+        return 0.0
+    return float(getattr(objs[0], "North_Axis", 0) or 0)
+
+
+def _holidays() -> list[Holiday]:
+    # Source IDFs typically lack SpecialDays; use the UW calendar the mapper injects.
+    return [
+        Holiday(name=n, start=s, duration_days=d) for n, s, d in _UW_HOLIDAYS
+    ]
+
+
 def _geometry(source_path: Path, source_idf) -> Geometry:
     layout = LayoutExtractor().extract(source_path)
     heights = story_heights_from_source(source_idf, layout)
@@ -91,6 +110,7 @@ def _geometry(source_path: Path, source_idf) -> Geometry:
         for i, s in enumerate(layout.stories)
     ]
     return Geometry(
+        north_axis_deg=_north_axis_deg(source_idf),
         stories=stories,
         wwr=compute_wwr(source_idf).wwr,
         constructions=Constructions(package="mass_ev3"),
@@ -132,18 +152,21 @@ def payload_from_source(
     path = Path(source_path)
     idf = load_idf(path)
     geom = _geometry(path, idf)
+    holidays = _holidays()
     if step == 1:
-        return Step1Payload(geometry=geom)
+        return Step1Payload(geometry=geom, holidays=holidays)
     hvac = _hvac(idf)
     if step == 2:
         return Step2Payload(
             geometry=geom,
+            holidays=holidays,
             loads_ashrae=LoadsAshrae(zones=_ashrae_zones(idf)),
             hvac=hvac,
         )
     if step == 3:
         return Step3Payload(
             geometry=geom,
+            holidays=holidays,
             loads_calibrated=_calibrated(idf),
             hvac=hvac,
         )

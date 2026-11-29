@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any, Sequence
+
 from eppy.modeleditor import IDF
+
+if TYPE_CHECKING:
+    from idf_mod.schemas import Holiday
 
 _KEY = "RUNPERIODCONTROL:SPECIALDAYS"
 
 # (name, start_date m/d, duration days) — fixed UW academic calendar
+# Single source of truth for schema defaults / examples / CLI None path.
 _UW_HOLIDAYS: tuple[tuple[str, str, int], ...] = (
     ("UW_NewYearClosure", "1/1", 4),
     ("UW_WinterReadingWeek", "2/14", 9),
@@ -31,16 +37,34 @@ def _objs(idf: IDF, key: str) -> list:
     return list(objs or [])
 
 
-class SpecialDaysMapper:
-    """Add UW Holiday special days; re-run safe via UW_* name prefix wipe."""
+def _normalize(item: Any) -> tuple[str, str, int, str]:
+    if isinstance(item, (tuple, list)):
+        name, start, days = item[0], item[1], item[2]
+        day_type = item[3] if len(item) > 3 else "Holiday"
+        return str(name), str(start), int(days), str(day_type)
+    return (
+        str(item.name),
+        str(item.start),
+        int(item.duration_days),
+        str(getattr(item, "type", None) or "Holiday"),
+    )
 
-    def apply_idf(self, idf: IDF) -> None:
+
+class SpecialDaysMapper:
+    """Replace RunPeriodControl:SpecialDays; None → UW academic calendar."""
+
+    def apply_idf(
+        self,
+        idf: IDF,
+        holidays: Sequence[Holiday | tuple] | None = None,
+    ) -> None:
+        items = _UW_HOLIDAYS if holidays is None else holidays
         for obj in list(_objs(idf, _KEY)):
-            if str(getattr(obj, "Name", "")).startswith("UW_"):
-                idf.removeidfobject(obj)
-        for name, start, days in _UW_HOLIDAYS:
+            idf.removeidfobject(obj)
+        for item in items:
+            name, start, days, day_type = _normalize(item)
             o = idf.newidfobject(_KEY)
             o.Name = name
             o.Start_Date = start
             o.Duration = days
-            o.Special_Day_Type = "Holiday"
+            o.Special_Day_Type = day_type
