@@ -1,0 +1,6 @@
+{
+  "occupancy": "EV3 Occupancy Fraction",
+  "activity": "Activity Level 120.0 W/person",
+  "lighting": "EV3 Lighting Fraction",
+  "equipment": "EV3 Plug Load Fraction"
+}

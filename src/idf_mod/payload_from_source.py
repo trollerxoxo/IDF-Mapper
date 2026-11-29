@@ -25,6 +25,7 @@ from idf_mod.schemas import (
     Geometry,
     Holiday,
     HvacSpec,
+    LoadSchedules,
     LoadsAshrae,
     LoadsCalibrated,
     Step1Payload,
@@ -166,9 +167,10 @@ def payload_from_source(
     if step == 3:
         return Step3Payload(
             geometry=geom,
-            holidays=holidays,
+            holidays=[],
             loads_calibrated=_calibrated(idf),
             hvac=hvac,
+            schedules=LoadSchedules(package="ev3_calibrated"),
         )
     raise ValueError(f"step must be 1, 2, or 3; got {step}")
 

@@ -10,9 +10,10 @@ from idf_mod.extraction import ExtractConfig, LayoutExtractor
 from idf_mod.idf_parse import load_idf, write_idf
 from idf_mod.mappers.footprint import FootprintMapper
 from idf_mod.mappers.hvac import HvacMapper
-from idf_mod.mappers.loads import LoadMapper
+from idf_mod.mappers.loads import LoadMapper, schedules_from_bindings
 from idf_mod.mappers.material import MaterialMapper
 from idf_mod.mappers.plenum import PlenumRemover
+from idf_mod.mappers.schedules import ScheduleMapper
 from idf_mod.mappers.special_days import SpecialDaysMapper
 from idf_mod.mappers.wall_height import WallHeightMapper
 from idf_mod.mappers.wwr import WwrMapper
@@ -109,7 +110,8 @@ class MappingService:
     Orchestrates plenum strip → extract → scale → wall height → WWR → materials → loads → HVAC.
 
     Designed so a FastAPI route can call `map_footprint` without CLI concerns.
-    skip_schedules=False selects calibrated IDF densities (step 3); DOE schedules stay.
+    skip_schedules=False (step 3) uses calibrated IDF densities + source load schedules
+    and skips UW SpecialDays (calendar is inside Schedule:Year).
     """
 
     def __init__(
@@ -120,6 +122,7 @@ class MappingService:
         materials: MaterialMapper | None = None,
         loads: LoadMapper | None = None,
         hvac: HvacMapper | None = None,
+        schedules: ScheduleMapper | None = None,
         special_days: SpecialDaysMapper | None = None,
         plenum: PlenumRemover | None = None,
         wall_height: WallHeightMapper | None = None,
@@ -132,6 +135,7 @@ class MappingService:
         self.materials = materials or MaterialMapper()
         self.loads = loads or LoadMapper()
         self.hvac = hvac or HvacMapper()
+        self.schedules = schedules or ScheduleMapper()
         self.special_days = special_days or SpecialDaysMapper()
         self.plenum = plenum or PlenumRemover()
         self.wall_height = wall_height or WallHeightMapper(self.extractor)
@@ -207,8 +211,8 @@ class MappingService:
             # Reload source so load aggregation is not affected by earlier
             # eppy mutations on the shared in-memory source IDF.
             src = load_idf(source_path)
-            # ponytail: skip_schedules gates density source only (ashrae vs idf);
-            # DOE schedule names stay via LoadMapper._capture_schedules.
+            # ponytail: skip_schedules=False → calibrated densities + source
+            # schedule closure; True → ASHRAE densities + DOE schedule names.
             density_source = "idf" if not skip_schedules else "ashrae"
             self.loads.apply_idf(tmpl, src, density_source=density_source)
 
@@ -216,7 +220,11 @@ class MappingService:
             src = load_idf(source_path)
             self.hvac.apply_idf(tmpl, src)
 
-        self.special_days.apply_idf(tmpl)
+        # Step 3: EV3 Schedule:Year already encodes the academic calendar.
+        if skip_schedules:
+            self.special_days.apply_idf(tmpl)
+        else:
+            self.special_days.apply_idf(tmpl, [])
 
         write_idf(tmpl, output_path)
         return MappingResult(
@@ -290,8 +298,14 @@ class MappingService:
             else:
                 if not isinstance(payload, Step3Payload):
                     raise TypeError("step 3 requires Step3Payload")
+                bindings = self.schedules.apply_package(
+                    tmpl, payload.schedules.package
+                )
+                sched = schedules_from_bindings(bindings)
                 agg = self.loads.apply_calibrated(
-                    tmpl, **payload.loads_calibrated.model_dump()
+                    tmpl,
+                    schedules=sched,
+                    **payload.loads_calibrated.model_dump(),
                 )
             loads_info = asdict(agg)
             self.hvac.apply_idf(
@@ -299,7 +313,11 @@ class MappingService:
                 majority_air_terminal=payload.hvac.majority_air_terminal,
             )
 
-        self.special_days.apply_idf(tmpl, payload.holidays)
+        # Empty holidays (step 3 default) clears SpecialDays; skip when package set.
+        if isinstance(payload, Step3Payload) and payload.schedules.package:
+            self.special_days.apply_idf(tmpl, [])
+        else:
+            self.special_days.apply_idf(tmpl, payload.holidays)
         write_idf(tmpl, output_path)
         return PayloadMappingResult(
             source_layout=source_layout,

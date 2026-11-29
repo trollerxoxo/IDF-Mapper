@@ -70,6 +70,10 @@ class LoadsCalibrated(BaseModel):
     has_equip: bool = True
 
 
+class LoadSchedules(BaseModel):
+    package: Literal["ev3_calibrated"] = "ev3_calibrated"
+
+
 class Step1Payload(BaseModel):
     geometry: Geometry
     holidays: list[Holiday] = Field(default_factory=_default_holidays)
@@ -83,3 +87,7 @@ class Step2Payload(Step1Payload):
 class Step3Payload(Step1Payload):
     loads_calibrated: LoadsCalibrated
     hvac: HvacSpec = Field(default_factory=HvacSpec)
+    schedules: LoadSchedules = Field(
+        default_factory=lambda: LoadSchedules(package="ev3_calibrated")
+    )
+    holidays: list[Holiday] = Field(default_factory=list)  # override UW default

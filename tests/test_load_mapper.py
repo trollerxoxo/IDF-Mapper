@@ -74,7 +74,7 @@ ElectricEquipment, OldEquip, OldWholeBuilding, Equipment_Schedule, Watts/Area, ,
 """
 
 
-def test_load_mapper_shaft_in_average_keeps_doe_schedules():
+def test_load_mapper_shaft_in_average_copies_source_schedules():
     out = LoadMapper().apply_text(_TMPL, _SRC)
     idf = load_idf(out)
 
@@ -94,11 +94,15 @@ def test_load_mapper_shaft_in_average_keeps_doe_schedules():
     assert float(lit.Watts_per_Floor_Area) == pytest.approx(35.0 / 3.0)
     assert float(eq.Watts_per_Floor_Area) == pytest.approx(20.0 / 3.0)
 
-    # DOE schedules kept — not source Src*
-    assert str(p.Number_of_People_Schedule_Name) == "Occupancy_Schedule"
-    assert str(p.Activity_Level_Schedule_Name) == "Activity_Schedule"
-    assert str(lit.Schedule_Name) == "Lighting_Schedule"
-    assert str(eq.Schedule_Name) == "Equipment_Schedule"
+    # density_source=idf binds source schedule names and copies their closure
+    assert str(p.Number_of_People_Schedule_Name) == "SrcOcc"
+    assert str(p.Activity_Level_Schedule_Name) == "SrcAct"
+    assert str(lit.Schedule_Name) == "SrcLit"
+    assert str(eq.Schedule_Name) == "SrcEq"
+    const_names = {
+        str(o.Name) for o in (idf.idfobjects.get("SCHEDULE:CONSTANT") or [])
+    }
+    assert {"SrcOcc", "SrcAct", "SrcLit", "SrcEq"} <= const_names
 
     zl = [o for o in idf.idfobjects.get("ZONELIST", []) if str(o.Name) == "MappedLoads"]
     assert len(zl) == 1
@@ -122,7 +126,7 @@ def test_cli_map_loads_preserves_geometry(tmp_path: Path):
     assert float(wall.Vertex_2_Xcoordinate) == 4.0
     people = list(idf.idfobjects.get("PEOPLE", []))
     assert people
-    assert str(people[0].Number_of_People_Schedule_Name) == "Occupancy_Schedule"
+    assert str(people[0].Number_of_People_Schedule_Name) == "SrcOcc"
 
 
 def test_ev3_to_6a_loads(tmp_path: Path):
@@ -143,10 +147,10 @@ def test_ev3_to_6a_loads(tmp_path: Path):
 
     p, lit, eq = people[0], lights[0], equip[0]
     assert str(p.Zone_or_ZoneList_or_Space_or_SpaceList_Name) == "MappedLoads"
-    assert str(p.Number_of_People_Schedule_Name) == "Occupancy_Schedule"
-    assert str(p.Activity_Level_Schedule_Name) == "Activity_Schedule"
-    assert str(lit.Schedule_Name) == "Lighting_Schedule"
-    assert str(eq.Schedule_Name) == "Equipment_Schedule"
+    assert str(p.Number_of_People_Schedule_Name) == "EV3 Occupancy Fraction"
+    assert str(p.Activity_Level_Schedule_Name) == "Activity Level 120.0 W/person"
+    assert str(lit.Schedule_Name) == "EV3 Lighting Fraction"
+    assert str(eq.Schedule_Name) == "EV3 Plug Load Fraction"
 
     # Densities changed from stock 6A whole-building values.
     assert float(p.People_per_Floor_Area) != pytest.approx(1.0 / 6.967728, rel=1e-3)
@@ -362,10 +366,10 @@ def test_cli_map_step3_runs(tmp_path: Path):
     idf = load_idf(out)
     people = list(idf.idfobjects.get("PEOPLE", []))
     assert any(str(o.Name) == "Mapped People" for o in people)
-    assert str(people[0].Number_of_People_Schedule_Name) == "Occupancy_Schedule"
+    assert str(people[0].Number_of_People_Schedule_Name) == "EV3 Occupancy Fraction"
 
 
-def test_step3_calibrated_densities_keep_doe_schedules(tmp_path: Path):
+def test_step3_calibrated_densities_use_source_schedules(tmp_path: Path):
     out = tmp_path / "mapped.idf"
     MappingService().map_footprint(
         EV3,
@@ -389,9 +393,18 @@ def test_step3_calibrated_densities_keep_doe_schedules(tmp_path: Path):
     assert float(people[0].People_per_Floor_Area) == pytest.approx(agg.people_per_m2)
     assert float(lights[0].Watts_per_Floor_Area) == pytest.approx(agg.lights_w_per_m2)
     assert float(equip[0].Watts_per_Floor_Area) == pytest.approx(agg.equip_w_per_m2)
-    assert str(people[0].Number_of_People_Schedule_Name) == "Occupancy_Schedule"
-    assert str(lights[0].Schedule_Name) == "Lighting_Schedule"
-    assert str(equip[0].Schedule_Name) == "Equipment_Schedule"
+    assert str(people[0].Number_of_People_Schedule_Name) == "EV3 Occupancy Fraction"
+    assert str(lights[0].Schedule_Name) == "EV3 Lighting Fraction"
+    assert str(equip[0].Schedule_Name) == "EV3 Plug Load Fraction"
+    assert str(lights[0].Schedule_Name) != "Lighting_Schedule"
+
+    # No UW SpecialDays — calendar lives in Schedule:Year
+    special = list(
+        idf.idfobjects.get("RUNPERIODCONTROL:SPECIALDAYS")
+        or idf.idfobjects.get("RunPeriodControl:SpecialDays")
+        or []
+    )
+    assert special == []
 
     by_name = {
         str(o.Name): str(o.Schedule_Name)

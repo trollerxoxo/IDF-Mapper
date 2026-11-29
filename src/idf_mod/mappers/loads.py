@@ -17,6 +17,7 @@ from idf_mod.idf_parse import (
     write_idf,
     zones,
 )
+from idf_mod.mappers.schedules import copy_schedule_closure
 
 log = logging.getLogger(__name__)
 
@@ -265,6 +266,57 @@ def _capture_schedules(template_idf: IDF, agg: _DensityAgg) -> _TemplateSchedule
 
     return _TemplateSchedules(
         occupancy=occ, activity=act, lighting=lit, equipment=eq
+    )
+
+
+def _source_schedule_names(source_idf: IDF, agg: _DensityAgg) -> _TemplateSchedules:
+    """Schedule names from the first matched People/Lights/ElectricEquipment."""
+    occ = act = lit = eq = None
+
+    if agg.has_people:
+        for obj in _objs(source_idf, "PEOPLE"):
+            if _people_density(obj) is None:
+                continue
+            occ = str(_f(obj, "Number_of_People_Schedule_Name") or "").strip() or None
+            act = str(_f(obj, "Activity_Level_Schedule_Name") or "").strip() or None
+            break
+        if not occ or not act:
+            raise ValueError(
+                "Source People object missing occupancy or activity schedule name"
+            )
+
+    if agg.has_lights:
+        for obj in _objs(source_idf, "LIGHTS"):
+            if _watts_area(obj) is None:
+                continue
+            lit = str(_f(obj, "Schedule_Name") or "").strip() or None
+            break
+        if not lit:
+            raise ValueError("Source Lights object missing schedule name")
+
+    if agg.has_equip:
+        for obj in _objs(source_idf, "ELECTRICEQUIPMENT"):
+            if _method(obj).lower() == "equipmentlevel":
+                continue
+            if _watts_area(obj) is None:
+                continue
+            eq = str(_f(obj, "Schedule_Name") or "").strip() or None
+            break
+        if not eq:
+            raise ValueError("Source ElectricEquipment object missing schedule name")
+
+    return _TemplateSchedules(
+        occupancy=occ, activity=act, lighting=lit, equipment=eq
+    )
+
+
+def schedules_from_bindings(bindings: dict[str, str]) -> _TemplateSchedules:
+    """Map package bindings.json keys → _TemplateSchedules."""
+    return _TemplateSchedules(
+        occupancy=bindings.get("occupancy"),
+        activity=bindings.get("activity"),
+        lighting=bindings.get("lighting"),
+        equipment=bindings.get("equipment"),
     )
 
 
@@ -585,8 +637,11 @@ def _aggregate_ashrae_zones(
 class LoadMapper:
     """
     Wipe template People/Lights/ElectricEquipment, area-weight source densities
-    over every source zone (including circulation shafts at 0 when missing), keep
-    DOE template schedule names, emit whole-building loads on MappedLoads ZoneList.
+    over every source zone (including circulation shafts at 0 when missing), emit
+    whole-building loads on MappedLoads ZoneList.
+
+    density_source=\"ashrae\" keeps DOE schedule names; \"idf\" copies the source
+    load-schedule closure and binds Mapped* objects to those names.
     """
 
     def apply(
@@ -617,18 +672,37 @@ class LoadMapper:
     ) -> None:
         if density_source == "ashrae":
             agg = _aggregate_ashrae(source_idf)
+            self.apply_agg(template_idf, agg)
         elif density_source == "idf":
             agg = _aggregate(source_idf)
+            schedules = _source_schedule_names(source_idf, agg)
+            roots = [
+                n
+                for n in (
+                    schedules.occupancy,
+                    schedules.activity,
+                    schedules.lighting,
+                    schedules.equipment,
+                )
+                if n
+            ]
+            copy_schedule_closure(template_idf, source_idf, roots)
+            self.apply_agg(template_idf, agg, schedules=schedules)
         else:
             raise ValueError(f"Unknown density_source {density_source!r}")
-        self.apply_agg(template_idf, agg)
 
-    def apply_agg(self, template_idf: IDF, agg: _DensityAgg) -> _DensityAgg:
+    def apply_agg(
+        self,
+        template_idf: IDF,
+        agg: _DensityAgg,
+        schedules: _TemplateSchedules | None = None,
+    ) -> _DensityAgg:
         if not (agg.has_people or agg.has_lights or agg.has_equip):
             raise ValueError(
                 "Source has no People/Lights/ElectricEquipment density objects to map"
             )
-        schedules = _capture_schedules(template_idf, agg)
+        if schedules is None:
+            schedules = _capture_schedules(template_idf, agg)
 
         _wipe_key(template_idf, "PEOPLE")
         _wipe_key(template_idf, "LIGHTS")
@@ -672,6 +746,7 @@ class LoadMapper:
         has_people: bool = True,
         has_lights: bool = True,
         has_equip: bool = True,
+        schedules: _TemplateSchedules | None = None,
     ) -> _DensityAgg:
         agg = _DensityAgg(
             people_per_m2=people_per_m2,
@@ -688,4 +763,4 @@ class LoadMapper:
             has_lights=has_lights,
             has_equip=has_equip,
         )
-        return self.apply_agg(template_idf, agg)
+        return self.apply_agg(template_idf, agg, schedules=schedules)
